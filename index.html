@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232b63dc%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b1f4d%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%0A%3Cpath%20d%3D%22M15%2027h34M15%2040h34M27%2015v34M40%2015v34%22%20stroke%3D%22%23ffffff%22%20stroke-opacity%3D%22.28%22%20stroke-width%3D%222%22/%3E%0A%3Ctext%20x%3D%2232%22%20y%3D%2243%22%20text-anchor%3D%22middle%22%20font-family%3D%22PingFang%20SC%2CMicrosoft%20YaHei%2CArial%2Csans-serif%22%20font-size%3D%2230%22%20font-weight%3D%22800%22%20fill%3D%22%23ffffff%22%3E%E5%88%86%3C/text%3E%0A%3C/svg%3E">
+<title>实时单共享表格 · 分表助手</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --card: #ffffff;
+    --ink: #101828;
+    --muted: #667085;
+    --line: #e6ecf5;
+    --blue: #2f6bff;
+    --blue-dark: #1d4ed8;
+    --blue-soft: #eff4ff;
+    --green: #0e9f6e;
+    --green-soft: #ecfdf3;
+    --amber: #b45309;
+    --amber-soft: #fff7e6;
+    --red: #d92d20;
+    --red-soft: #fef3f2;
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 10px 26px rgba(16, 24, 40, .045);
+    --shadow-hover: 0 2px 4px rgba(16, 24, 40, .03), 0 16px 36px rgba(16, 24, 40, .075);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 420px at 6% -6%, rgba(47, 107, 255, .10), transparent 62%),
+      radial-gradient(760px 380px at 100% 0%, rgba(14, 159, 110, .07), transparent 62%);
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 26px 20px 64px; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative; overflow: hidden;
+    border-radius: 22px; padding: 26px 28px; margin-bottom: 18px;
+    color: #fff;
+    background: linear-gradient(120deg, #0b1f4d 0%, #163b8f 48%, #2b63dc 100%);
+    box-shadow: 0 18px 42px rgba(16, 48, 125, .25);
+  }
+  .hero::after {
+    content: ''; position: absolute; width: 380px; height: 380px; right: -110px; top: -170px;
+    border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 255, 255, .20), rgba(255, 255, 255, 0) 68%);
+  }
+  .hero::before {
+    content: ''; position: absolute; width: 280px; height: 280px; left: 32%; bottom: -200px;
+    border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(120, 190, 255, .22), rgba(120, 190, 255, 0) 70%);
+  }
+  .hero-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 14px; flex: none;
+    background: rgba(255, 255, 255, .16);
+    border: 1px solid rgba(255, 255, 255, .28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+    color: #fff; font-weight: 800; font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(6px);
+  }
+  .brand h1 { font-size: 22px; margin: 0; letter-spacing: .3px; font-weight: 750; }
+  .brand p { margin: 4px 0 0; color: rgba(255, 255, 255, .74); font-size: 12.8px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 13px; border-radius: 999px;
+    background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .20);
+    font-size: 12.5px; color: rgba(255, 255, 255, .92);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+  .dot.ok { background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, .18); }
+  .dot.err { background: #f87171; box-shadow: 0 0 0 4px rgba(248, 113, 113, .18); }
+  a.link-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 10px;
+    background: #fff; color: #163b8f;
+    text-decoration: none; font-size: 13px; font-weight: 650;
+    box-shadow: 0 6px 16px rgba(6, 18, 48, .25);
+    transition: transform .16s, box-shadow .16s;
+  }
+  a.link-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(6, 18, 48, .30); }
+
+  /* ---------- Stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stat {
+    position: relative; overflow: hidden; min-width: 0;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px 15px 13px 17px;
+    box-shadow: var(--shadow); transition: transform .18s, box-shadow .18s;
+    --accent: #2f6bff;
+  }
+  .stat::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); opacity: .9; }
+  .stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+  .stat .label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .stat .label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  .stat .value { font-size: 21px; font-weight: 750; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .2px; }
+  .stat .sub { font-size: 11.5px; color: #98a2b3; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.blue { --accent: #2f6bff; }
+  .stat.blue .value { color: var(--blue-dark); }
+  .stat.violet { --accent: #7c5cff; }
+  .stat.violet .value { color: #5b3fd6; }
+  .stat.cyan { --accent: #0891b2; }
+  .stat.cyan .value { color: #0e7490; }
+  .stat.green { --accent: #0e9f6e; }
+  .stat.green .value { color: #087443; }
+  .stat.amber { --accent: #e08a12; }
+  .stat.amber .value { color: #b45309; }
+
+  /* ---------- Cards ---------- */
+  .grid2 { display: grid; grid-template-columns: 1.08fr .92fr; gap: 16px; align-items: stretch; margin-bottom: 16px; }
+  .grid2 .card { margin-bottom: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; box-shadow: var(--shadow); margin-bottom: 16px;
+    transition: box-shadow .2s; min-width: 0;
+  }
+  .card:hover { box-shadow: var(--shadow-hover); }
+  .card-head { display: flex; align-items: center; gap: 11px; margin-bottom: 10px; }
+  .step {
+    width: 28px; height: 28px; border-radius: 9px; flex: none;
+    background: linear-gradient(135deg, #eaf1ff, #dbe7ff);
+    color: var(--blue-dark); font-size: 13px; font-weight: 750;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 0 1px rgba(37, 99, 235, .12);
+  }
+  .step.green { background: linear-gradient(135deg, #e4f8ef, #d2f1e3); color: #087443; box-shadow: inset 0 0 0 1px rgba(14, 159, 110, .16); font-size: 12.5px; }
+  .step.dark { background: rgba(255, 255, 255, .08); color: #93c5fd; box-shadow: none; font-size: 9.5px; letter-spacing: .5px; font-weight: 700; }
+  .card h2 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  .card .hint { color: var(--muted); font-size: 12.8px; margin: 0 0 14px; line-height: 1.68; }
+  .card .hint b { color: #344054; font-weight: 650; }
+  .card.action-card {
+    border-color: #c9dcff;
+    background: linear-gradient(150deg, #f7faff 0%, #ffffff 48%, #f4fbf8 100%);
+    box-shadow: 0 2px 4px rgba(16, 24, 40, .03), 0 14px 32px rgba(47, 107, 255, .10);
+  }
+  .exec-block {
+    margin-top: 18px; padding: 15px 16px 16px;
+    border: 1px solid #d4ecdf; border-radius: 14px;
+    background: linear-gradient(150deg, #f5fcf8, #ffffff 62%);
+  }
+  .exec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 14.5px; font-weight: 700; }
+  .exec-head .dot-badge { width: 9px; height: 9px; border-radius: 3px; background: #0e9f6e; box-shadow: 0 0 0 3px rgba(14, 159, 110, .14); }
+  .exec-head .sub-tag { font-size: 11px; font-weight: 600; color: #087443; background: #e3f8ef; border-radius: 999px; padding: 2px 8px; }
+  .exec-block .hint { margin-bottom: 11px; }
+  .exec-block .result { margin-top: 0; }
+  .exec-block .result.show { margin-top: 10px; }
+  .exec-sep { height: 1px; background: linear-gradient(90deg, #dceee5, #edf5f1); margin: 14px 0 13px; }
+  .exec-sub-label { font-size: 12.5px; font-weight: 650; color: #344054; margin: 0 0 8px; }
+  .exec-block .staff-grid { margin-top: 0; margin-bottom: 10px; }
+  .sub-panel { background: #fff; border: 1px solid #dcece4; border-radius: 12px; padding: 12px 14px 13px; }
+  .sub-panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 13.5px; font-weight: 700; color: #1d2939; }
+  .sub-panel-head .sub-dot { width: 8px; height: 8px; border-radius: 2px; background: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .12); }
+  .sub-panel .hint { margin-bottom: 10px; }
+  .sub-panel .result { margin-top: 0; }
+  .sub-panel .result.show { margin-top: 10px; }
+  .card.notify-card {
+    background: linear-gradient(150deg, #f3fbf7, #ffffff 55%);
+    border-color: #d4efe2;
+  }
+
+  /* ---------- Dropzone ---------- */
+  .upload-card { padding: 16px 20px; margin-bottom: 14px; }
+  .upload-card .card-head { margin-bottom: 6px; }
+  .upload-card .hint { margin-bottom: 10px; font-size: 12.3px; }
+  .filter-rule {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin: 0 0 10px; padding: 8px 11px;
+    border: 1px solid #fde2b8; background: #fffaf0; border-radius: 10px;
+    font-size: 12.5px; color: #7a4a07;
+  }
+  .filter-rule .fr-title { font-weight: 700; color: #b45309; }
+  .filter-rule .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #fff; border: 1px solid #f5d59b; border-radius: 999px;
+    padding: 2px 9px; font-weight: 650; color: #7a4a07;
+  }
+  .filter-rule .chip.no { border-color: #f7c7c2; color: #b42318; background: #fff5f4; }
+  .filter-rule .fr-note { color: #8a6d3b; }
+  .upload-card {
+    border: 1.5px solid #bcd3ff;
+    background: linear-gradient(135deg, #f0f6ff 0%, #ffffff 52%, #f4f9ff 100%);
+    box-shadow: 0 2px 4px rgba(16, 24, 40, .03), 0 12px 28px rgba(47, 107, 255, .12);
+  }
+  .upload-card .card-head .step {
+    background: linear-gradient(135deg, #2f6bff, #1d4ed8); color: #fff;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, .30);
+  }
+  .dropzone {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    cursor: pointer; text-align: left;
+    border: 2px dashed #7ba4ff; border-radius: 13px;
+    padding: 14px 18px;
+    background: linear-gradient(90deg, #eef5ff, #f8fbff);
+    box-shadow: 0 0 0 3px rgba(47, 107, 255, .06);
+    transition: border-color .18s, background .18s, box-shadow .18s, transform .18s;
+  }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--blue); background: #e3efff;
+    box-shadow: 0 0 0 4px rgba(47, 107, 255, .14); transform: translateY(-1px);
+  }
+  .dropzone input { display: none; }
+  .dropzone .dz-icon {
+    width: 44px; height: 44px; flex: none; border-radius: 12px;
+    background: linear-gradient(135deg, #2f6bff, #1d4ed8); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .28);
+  }
+  .dropzone .dz-icon svg { width: 21px; height: 21px; }
+  .dropzone .dz-text { min-width: 0; flex: 1; }
+  .dropzone .big { font-weight: 750; color: #163b8f; font-size: 15px; }
+  .dropzone .small { color: #55688a; font-size: 12px; margin-top: 2px; }
+  .dropzone .chosen { color: var(--blue-dark); font-weight: 650; margin-top: 2px; font-size: 12.5px; }
+  .dropzone .dz-btn {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    padding: 10px 18px; border-radius: 10px; font-size: 13.5px; font-weight: 700; color: #fff;
+    background: linear-gradient(135deg, #2f6bff, #1d4ed8);
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .28);
+    white-space: nowrap;
+  }
+
+  .preview { margin-top: 14px; display: none; }
+  .preview.show { display: block; }
+  .preview-box {
+    background: #f8fafd; border: 1px solid var(--line); border-radius: 12px;
+    padding: 13px 14px; margin-bottom: 11px;
+  }
+  .preview-box .meta { font-size: 12.8px; color: var(--muted); margin-bottom: 9px; line-height: 1.65; }
+  .preview-box .meta b { color: var(--ink); }
+
+  /* ---------- Form controls ---------- */
+  .field-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .field-row label { font-size: 13px; color: var(--ink); font-weight: 550; }
+  #noAddrMode { width: 100%; max-width: 720px; }
+  .hint, .staff-hint, .result, .staff-hint span { overflow-wrap: anywhere; }
+  select, input[type="number"], input[type="text"] {
+    border: 1px solid #d7dfec; border-radius: 10px; padding: 8px 11px;
+    font-size: 13.5px; color: var(--ink); background: #fff; outline: none;
+    font-family: inherit; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  select:hover, input:hover { border-color: #b9c6dd; }
+  select:focus, input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 107, 255, .14); }
+  select {
+    max-width: 100%; cursor: pointer; padding-right: 30px;
+    appearance: none; -webkit-appearance: none;
+    background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") no-repeat right 10px center;
+    background-size: 12px;
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer;
+    font-size: 13.5px; font-weight: 650; font-family: inherit; color: #fff;
+    background: linear-gradient(135deg, #2f6bff, #1d4ed8);
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .24);
+    transition: transform .15s, box-shadow .15s, filter .15s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 9px 18px rgba(37, 99, 235, .30); filter: brightness(1.03); }
+  .btn:active:not(:disabled) { transform: translateY(0); box-shadow: 0 4px 10px rgba(37, 99, 235, .22); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+  .btn.secondary { background: #f1f4fa; color: #344054; box-shadow: inset 0 0 0 1px #e2e8f2; }
+  .btn.secondary:hover:not(:disabled) { background: #e8edf6; box-shadow: inset 0 0 0 1px #d3dcea; filter: none; }
+  .btn.big { padding: 12px 24px; font-size: 15px; border-radius: 12px; }
+  .btn.green { background: linear-gradient(135deg, #12b981, #0b9a6a); box-shadow: 0 8px 18px rgba(14, 159, 110, .28); }
+  .btn.green:hover:not(:disabled) { box-shadow: 0 11px 22px rgba(14, 159, 110, .34); }
+  .btn-outline { background: #fff; color: var(--blue-dark); border: 1px solid #b9cbff; }
+  .btn-outline:hover { background: var(--blue-soft); }
+
+  /* ---------- Ratio ---------- */
+  .ratio-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .ratio-item {
+    flex: 1; min-width: 110px; display: flex; flex-direction: column; gap: 4px;
+    border: 1px solid #e7ecf5; border-radius: 12px; padding: 9px 12px;
+    background: #fbfcff; transition: border-color .15s, box-shadow .15s;
+  }
+  .ratio-item:focus-within { box-shadow: 0 0 0 3px rgba(47, 107, 255, .08); }
+  .ratio-item.FY { background: #f5f8ff; border-color: #dbe6ff; }
+  .ratio-item.HF { background: #f3fbf7; border-color: #d2efe2; }
+  .ratio-item.SH { background: #fffaf2; border-color: #f3e2c4; }
+  .ratio-item label { font-size: 12px; font-weight: 700; letter-spacing: .2px; }
+  .ratio-item.FY label { color: #1d4ed8; }
+  .ratio-item.HF label { color: #087443; }
+  .ratio-item.SH label { color: #b45309; }
+  .ratio-item input {
+    width: 100%; text-align: center; font-weight: 750; font-size: 18px;
+    padding: 8px 10px; border: 1.5px solid #c9d6ee; border-radius: 10px;
+    background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); color: var(--ink);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .ratio-item.FY input { border-color: #9fbaff; color: #1d4ed8; }
+  .ratio-item.HF input { border-color: #8fd9bd; color: #087443; }
+  .ratio-item.SH input { border-color: #e8bc85; color: #b45309; }
+  .ratio-item.FY input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .16); }
+  .ratio-item.HF input:focus { border-color: #0e9f6e; box-shadow: 0 0 0 3px rgba(14, 159, 110, .16); }
+  .ratio-item.SH input:focus { border-color: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .16); }
+  .dist-preview {
+    background: linear-gradient(90deg, #f3f7ff, #f8faff);
+    border: 1px solid #e0eaff; border-radius: 12px;
+    padding: 10px 13px; font-size: 12.8px; color: #475467; margin: 12px 0 14px;
+    line-height: 2;
+  }
+  .dist-preview b { color: var(--ink); }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; margin: 0 2px; }
+  .tag.FY { background: #e3edff; color: #1d4ed8; }
+  .tag.HF { background: #dcf7ea; color: #087443; }
+  .tag.SH { background: #fff0d8; color: #b45309; }
+
+  /* ---------- Staff ---------- */
+  .staff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 4px; }
+  .staff-col {
+    border: 1px solid #e7ecf5; border-radius: 13px; padding: 11px 12px 12px;
+    background: #fbfcfe; min-width: 0;
+  }
+  .staff-col.FY { border-top: 3px solid #2f6bff; background: linear-gradient(180deg, #f8faff, #fff 48%); }
+  .staff-col.HF { border-top: 3px solid #0e9f6e; background: linear-gradient(180deg, #f5fcf8, #fff 48%); }
+  .staff-col.SH { border-top: 3px solid #e08a12; background: linear-gradient(180deg, #fffaf2, #fff 48%); }
+  .staff-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.8px; font-weight: 700; margin-bottom: 9px; }
+  .staff-head .cnt { font-weight: 600; color: var(--muted); background: #eef2f8; border-radius: 999px; padding: 1px 8px; font-size: 11px; }
+  .staff-row { display: flex; gap: 6px; margin-bottom: 7px; }
+  .staff-row input { flex: 1; min-width: 0; padding: 7px 9px; font-size: 13px; background: #fff; }
+  .staff-del {
+    border: 0; background: #f1f4fa; color: var(--muted); border-radius: 8px;
+    width: 30px; flex: none; cursor: pointer; font-size: 16px; line-height: 1; transition: .15s;
+  }
+  .staff-del:hover:not(:disabled) { background: #fee4e2; color: #d92d20; }
+  .staff-del:disabled { opacity: .35; cursor: not-allowed; }
+  .add-staff {
+    width: 100%; padding: 6px 10px; font-size: 12.5px; margin-top: 1px;
+    background: #fff; color: #344054; border: 1px dashed #c8d4e8; box-shadow: none; font-weight: 600;
+  }
+  .add-staff:hover:not(:disabled) { background: #f4f8ff; color: #1d4ed8; border-color: #9db9ff; box-shadow: none; transform: none; filter: none; }
+  .staff-hint {
+    font-size: 11.8px; color: var(--muted); margin-top: 10px; line-height: 1.65;
+    background: #f8fafd; border: 1px solid #edf1f7; border-radius: 10px; padding: 8px 11px;
+  }
+  .staff-hint b { color: #344054; }
+
+  /* ---------- Rules ---------- */
+  .rules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+  .rule-item { border: 1px solid #e7ecf5; border-radius: 12px; padding: 10px 11px; background: #fbfcfe; min-width: 0; }
+  .rule-item label { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 5px; }
+  .rule-item input { width: 100%; padding: 7px 9px; font-size: 13px; }
+  .rule-item .eg { color: #98a2b3; font-size: 11.3px; margin-top: 5px; line-height: 1.4; }
+
+  .actions-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .result {
+    margin-top: 12px; padding: 11px 14px; border-radius: 11px; font-size: 13px;
+    display: none; white-space: pre-wrap; word-break: break-word; line-height: 1.65;
+  }
+  .result.show { display: block; animation: pop .18s ease; }
+  .result.ok { background: #ecfdf3; color: #065f46; border: 1px solid #b7ebd0; }
+  .result.err { background: #fef3f2; color: #991b1b; border: 1px solid #fecdca; }
+  .result.info { background: #eff4ff; color: #1e40af; border: 1px solid #c7d7fe; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- Log ---------- */
+  .log-card { background: #0f172a; border-color: #1e293b; color: #e2e8f0; }
+  .log-card:hover { box-shadow: 0 16px 34px rgba(15, 23, 42, .22); }
+  .log-card .card-head h2 { color: #e2e8f0; }
+  .log-box {
+    background: #0b1220; border: 1px solid #1e293b; color: #cbd5e1; border-radius: 12px;
+    padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.2px; line-height: 1.7; max-height: 240px; overflow: auto; white-space: pre-wrap;
+  }
+  .log-box .t { color: #64748b; }
+  .log-box .ok { color: #6ee7b7; }
+  .log-box .err { color: #fca5a5; }
+  .log-box .info { color: #93c5fd; }
+
+  /* ---------- Toast / Spinner ---------- */
+  .toast {
+    position: fixed; right: 24px; bottom: 24px; z-index: 99;
+    background: #101828; color: #fff; padding: 12px 18px; border-radius: 12px;
+    font-size: 13px; box-shadow: 0 12px 32px rgba(15, 23, 42, .28);
+    opacity: 0; transform: translateY(10px) scale(.98); transition: .22s; pointer-events: none; max-width: 380px;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  .toast.err { background: #b42318; }
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff;
+    animation: spin .7s linear infinite; display: none;
+  }
+  .btn.loading .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 960px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .staff-grid, .rules-grid { grid-template-columns: 1fr; }
+    .hero { padding: 20px; }
+    .brand h1 { font-size: 19px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 16px 12px 44px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .card { padding: 16px 15px; border-radius: 16px; }
+    .ratio-row { flex-direction: column; }
+    .ratio-item { min-width: 0; }
+    .btn.big { width: 100%; }
+    .actions-row { align-items: stretch; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top">
+      <div class="brand">
+        <div class="logo">分</div>
+        <div>
+          <h1>实时单共享表格 · 分表助手</h1>
+          <p>上传追加总表 · 按比例填编号 · 员工分配 · 钉钉通知 · 按地址分表</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></span>
+        <a class="link-btn" id="docLink" href="https://www.kdocs.cn/l/clrDaYZDI8ck" target="_blank" rel="noopener">打开在线表格 ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat blue"><div class="label">总表数据行数</div><div class="value" id="statTotal">—</div><div class="sub" id="statTotalSub">总表</div></div>
+    <div class="stat violet"><div class="label">地址列</div><div class="value" id="statAddr">—</div><div class="sub" id="statAddrSub">未检测到</div></div>
+    <div class="stat cyan"><div class="label">编号列</div><div class="value" id="statNum">—</div><div class="sub" id="statNumSub">未检测到</div></div>
+    <div class="stat green"><div class="label">HF（合肥）子表</div><div class="value" id="statHF">—</div><div class="sub">行</div></div>
+    <div class="stat blue"><div class="label">FY（阜阳）子表</div><div class="value" id="statFY">—</div><div class="sub">行</div></div>
+    <div class="stat amber"><div class="label">SH（上海）子表</div><div class="value" id="statSH">—</div><div class="sub">行</div></div>
+  </section>
+
+  <!-- 0. 在线 WPS 表格选择 -->
+  <section class="card doc-card">
+    <div class="card-head"><span class="step" style="background:#e0f2fe;color:#0369a1">表</span><h2>在线 WPS 表格选择</h2></div>
+    <p class="hint">当前操作的在线表格可在下方切换；如果这张表已满或想换表，可以添加另一张在线表格（粘贴链接或 file_id，会自动补齐 总表 / FY / HF / SH 工作表和基础列）。列表中不用的表格可以「删除所选表格」（仅从本服务列表移除，不会删除 WPS 云文档；默认的《实时单共享表格》和当前正在使用的表格不能删除）。</p>
+    <div class="actions-row" style="margin-bottom:10px">
+      <div class="field-row" style="flex:1; min-width:260px">
+        <label for="docSelect">选择表格：</label>
+        <select id="docSelect" style="flex:1; min-width:220px"></select>
+      </div>
+      <button class="btn" id="switchDocBtn">切换到所选表格</button>
+      <button class="btn secondary" id="deleteDocBtn" style="color:#b42318;border-color:#f7c7c2">删除所选表格</button>
+      <a class="link-btn" id="docOpenLink" href="#" target="_blank" rel="noopener" style="background:#f1f4fa;color:#344054;box-shadow:none;border:1px solid #e2e8f2">打开当前表格 ↗</a>
+    </div>
+    <div class="actions-row" style="margin-bottom:10px">
+      <div class="field-row" style="flex:1; min-width:260px">
+        <label for="docAddInput">添加已有在线表格：</label>
+        <input type="text" id="docAddInput" placeholder="粘贴金山文档链接，如 https://www.kdocs.cn/l/xxxxxxxx，或填 file_id" style="flex:1; min-width:260px">
+      </div>
+      <button class="btn secondary" id="addDocBtn">添加并切换</button>
+    </div>
+    <div class="result" id="docResult"></div>
+  </section>
+
+  <!-- 1. 上传 Excel -->
+  <section class="card upload-card">
+    <div class="card-head"><span class="step">1</span><h2>上传 Excel，追加到「总表」</h2></div>
+    <p class="hint">按表头自动对应总表列；无「地址」列时自动在 A 列新增；<b>每次导入都会按「订单编号」与在线总表强制去重</b>（上传表和总表都必须有「订单编号」列）：与总表重复、上传文件内部重复以及无订单编号的行都会自动跳过，不会写入重复订单编号。也可选好文件后直接点下方「执行分表到 HF / FY / SH」，会自动上传再分表。</p>
+    <div class="filter-rule">
+      <span class="fr-title">上传筛选规则</span>
+      <span class="chip">✓ 订单状态 = 待使用</span>
+      <span class="chip no">✗ 售后标识 不含「退款」</span>
+      <span class="fr-note">不符合条件的订单不会导入总表</span>
+    </div>
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm">
+      <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+      <div class="dz-text">
+        <div class="big">上传 Excel 到「总表」</div>
+        <div class="small">点击右侧按钮选择文件，或把 .xlsx / .xlsm 文件拖到这里 · 自动筛选：订单状态=待使用 且 售后标识不含退款</div>
+        <div class="chosen" id="chosenFile"></div>
+      </div>
+      <span class="dz-btn">选择 Excel 文件</span>
+    </label>
+    <div class="preview" id="uploadPreview">
+      <div class="preview-box">
+        <div class="meta" id="previewMeta"></div>
+        <div class="field-row">
+          <label for="addrSrcSelect">地址取自上传表的列：</label>
+          <select id="addrSrcSelect"></select>
+          <span class="small" style="color:var(--muted);font-size:12px" id="addrNote"></span>
+        </div>
+      </div>
+      <div class="actions-row">
+        <button class="btn" id="appendBtn"><span class="spinner"></span>追加到总表</button>
+        <button class="btn secondary" id="cancelUploadBtn">取消</button>
+      </div>
+    </div>
+    <div class="result" id="uploadResult"></div>
+  </section>
+
+  <!-- 2. 按比例填写编号 + 员工分配 -->
+  <section class="card">
+    <div class="card-head"><span class="step">2</span><h2>按比例填写编号（HF 合肥 / FY 阜阳 / SH 上海）</h2></div>
+    <p class="hint">按比例给「总表」<b>所有数据行</b>填写编号（HF0001、FY0001、SH0001，<b>包括 A 列地址还没填的行</b>）；新增订单在导入前按 <b>【单价/金额】从高到低</b> 排序，再按上方比例分段：<b>金额高 → HF，其次 → FY，金额低 → SH</b>。点击下方「执行分表」会一步完成：<b>自动上传已选 Excel → 按比例填编号（分城市比例）→ 按地址分表 → 平均分员工名单写 B 列「姓名」</b>。</p>
+    <div class="ratio-row">
+      <div class="ratio-item HF"><label>HF（合肥）比例</label><input type="number" id="ratioHF" min="0" step="0.1" value="1"></div>
+      <div class="ratio-item FY"><label>FY（阜阳）比例</label><input type="number" id="ratioFY" min="0" step="0.1" value="1"></div>
+      <div class="ratio-item SH"><label>SH（上海）比例</label><input type="number" id="ratioSH" min="0" step="0.1" value="1"></div>
+    </div>
+    <div class="dist-preview" id="distPreview">按比例预计分配：—</div>
+
+    <!-- 执行分表（融合在同一卡片内） -->
+    <div class="exec-block">
+      <div class="exec-head"><span class="dot-badge"></span><span>分员工</span><span class="sub-tag">自动上传 · 分城市比例 · 分员工名单</span></div>
+      <p class="hint">点击下方「执行分表」后一步完成：<b>自动上传</b>已选择的 Excel 追加到总表 → 按上方比例填写编号（<b>分城市比例</b>）→ 按地址（未填地址按编号前缀/比例）分到 <b>HF</b>、<b>FY</b>、<b>SH</b>（自动去重，只追加新名单，已有名单保留不动）→ 再把各城市新名单平均分配给本城市员工（<b>分员工名单</b>），<b>员工姓名写入每行 B 列「姓名」字段</b>，并随名单写入子表。</p>
+      <div class="exec-sub-label">各城市员工姓名（人员名称分完，字段写入 B 列「姓名」）</div>
+      <div class="staff-grid">
+        <div class="staff-col HF">
+          <div class="staff-head"><span style="color:#087443">HF（合肥）员工姓名</span><span class="cnt" id="staffCountHF">1 人</span></div>
+          <div id="staffListHF"></div>
+          <button type="button" class="btn secondary add-staff" data-group="HF">+ 增加员工</button>
+        </div>
+        <div class="staff-col FY">
+          <div class="staff-head"><span style="color:#1d4ed8">FY（阜阳）员工姓名</span><span class="cnt" id="staffCountFY">1 人</span></div>
+          <div id="staffListFY"></div>
+          <button type="button" class="btn secondary add-staff" data-group="FY">+ 增加员工</button>
+        </div>
+        <div class="staff-col SH">
+          <div class="staff-head"><span style="color:#b45309">SH（上海）员工姓名</span><span class="cnt" id="staffCountSH">1 人</span></div>
+          <div id="staffListSH"></div>
+          <button type="button" class="btn secondary add-staff" data-group="SH">+ 增加员工</button>
+        </div>
+      </div>
+      <div class="staff-hint">每个分组至少填写 1 个员工姓名（默认 1 个，可点「+ 增加员工」添加多人）；点击「执行分表」时，各城市最终名单会<b>平均分配</b>给本城市员工，姓名写入总表 <b>B 列「姓名」</b>并随名单写入子表。<br><b>比例和员工名单可随时点「保存比例与员工配置（无需文件）」直接保存生效，不需要上传 Excel 或执行分表。</b></div>
+      <div class="field-row" style="margin-bottom:12px">
+        <label for="noAddrMode">A 列为空（未填地址）的行：</label>
+        <select id="noAddrMode">
+          <option value="number">按编号前缀归入（HF*→HF，FY*→FY，SH*→SH；没编号的按比例轮流分配）</option>
+          <option value="ratio">全部按比例轮流分配到 HF / FY / SH</option>
+          <option value="skip">不分配（跳过这些行）</option>
+        </select>
+      </div>
+      <div class="actions-row">
+        <button class="btn big green" id="splitBtn"><span class="spinner"></span>执行分表到 HF / FY / SH</button>
+        <button class="btn secondary" id="dryRunBtn">预演（只看分配数量，不修改）</button>
+        <button class="btn accent" id="saveRatioStaffBtn" style="background:linear-gradient(120deg,#0b1f4d 0%,#163b8f 48%,#2b63dc 100%);color:#fff;box-shadow:0 6px 16px rgba(16,48,125,.32)"><span class="spinner"></span>保存比例与员工配置（无需文件）</button>
+      </div>
+      <div class="result" id="splitResult"></div>
+    </div>
+  </section>
+
+  <!-- 同步标签 -->
+  <section class="card">
+    <div class="card-head"><span class="step" style="background:#eef2ff;color:#4338ca">签</span><h2>同步标签</h2></div>
+    <p class="hint">按【订单编号】匹配：把 <b>FY / HF / SH</b> 子表中的 <b>一呼、一呼外呼状态、备注、二呼、二呼外呼状态、备注、是否坐席预约、是否加微、加微是否通过、手机号码</b> 同步写入「总表」对应列。子表有内容的字段才会写入总表，<b>手机号码直接用子表内容覆盖总表手机号码</b>；总表缺少对应列时会自动新增。两个「备注」分别对应子表第 1 个、第 2 个「备注」列（「是否坐席预约」对应总表「是否人工预约」列，如无则自动新增）。</p>
+    <div class="actions-row">
+      <button class="btn" id="syncTagsBtn" style="background:linear-gradient(135deg,#6366f1,#4f46e5)"><span class="spinner"></span>同步标签到总表</button>
+      <span style="color:var(--muted);font-size:12px">共 10 个字段（9 个标签 + 手机号码覆盖），按订单编号匹配后写入总表</span>
+    </div>
+    <div class="result" id="syncTagsResult"></div>
+  </section>
+
+  <!-- 日期格式标准化 -->
+  <section class="card">
+    <div class="card-head"><span class="step" style="background:#e0f2fe;color:#0369a1">时</span><h2>日期格式标准化</h2></div>
+    <p class="hint">规整 <b>总表 + HF + FY + SH</b> 四个工作表中的 <b>下单时间、一呼、二呼</b> 字段：转换为<b>真正的日期时间值</b>（可按年月日筛选/排序），显示为 <b>2026/12/19 15:25:14</b> 格式（日期与时间之间有空格、含秒）；非日期内容（如备注文字）保持不变。</p>
+    <div class="actions-row">
+      <button class="btn" id="normalizeDatesBtn" style="background:linear-gradient(135deg,#0ea5e9,#0369a1)"><span class="spinner"></span>日期格式标准化</button>
+      <span style="color:var(--muted);font-size:12px">仅修改 下单时间 / 一呼 / 二呼 三列，其它列不动</span>
+    </div>
+    <div class="result" id="normalizeDatesResult"></div>
+  </section>
+
+  <!-- 发送钉钉通知 -->
+  <section class="card notify-card">
+    <div class="card-head"><span class="step green">钉</span><h2>发送钉钉群通知</h2></div>
+    <p class="hint">可一键把在线 WPS 表格链接发送到钉钉群，并附带文字 <b>【名单已经分配完成】</b>。</p>
+    <div class="actions-row">
+      <button class="btn green" id="notifyBtn"><span class="spinner"></span>发送通知到钉钉群</button>
+      <div class="staff-hint" style="margin-top:0; flex:1; min-width:240px">将发送：<b id="notifyTextPreview">【名单已经分配完成】</b> + <span id="notifyLinkPreview" style="word-break:break-all"></span></div>
+    </div>
+    <div class="result" id="notifyResult"></div>
+  </section>
+
+  <!-- 日志 -->
+  <section class="card log-card">
+    <div class="card-head"><span class="step dark">LOG</span><h2>操作日志</h2></div>
+    <div class="log-box" id="logBox"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function() {
+  const $ = (id) => document.getElementById(id);
+  const state = { status: null, upload: null, previewing: false, staff: { FY: [''], HF: [''], SH: [''] }, staffLoaded: false };
+  // 页面展示顺序：合肥(HF) → 阜阳(FY) → 上海(SH)
+  const GROUP_ORDER = ['HF', 'FY', 'SH'];
+
+  function log(msg, kind) {
+    const box = $('logBox');
+    const now = new Date();
+    const ts = now.toTimeString().slice(0, 8);
+    const div = document.createElement('div');
+    const span = document.createElement('span');
+    span.className = 't';
+    span.textContent = '[' + ts + '] ';
+    const body = document.createElement('span');
+    body.className = kind || 'info';
+    body.textContent = msg;
+    div.appendChild(span); div.appendChild(body);
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    while (box.children.length > 120) box.removeChild(box.firstChild);
+  }
+
+  let toastTimer = null;
+  function toast(msg, isErr) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
+  }
+
+  function showResult(id, msg, kind) {
+    const el = $(id);
+    el.textContent = msg;
+    el.className = 'result show ' + (kind || 'info');
+  }
+  function hideResult(id) { $(id).className = 'result'; }
+
+  function setLoading(btn, on) {
+    if (!btn) return;
+    btn.disabled = on;
+    btn.classList.toggle('loading', on);
+  }
+
+  async function apiJSON(url, payload) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    });
+    let data;
+    try { data = await res.json(); } catch (e) { throw new Error('服务器返回异常（HTTP ' + res.status + '）'); }
+    if (!res.ok || !data.ok) throw new Error(data.error || ('请求失败（HTTP ' + res.status + '）'));
+    return data;
+  }
+
+  function parseKeywords(str) {
+    return String(str || '').split(/[,，、\s]+/).map(s => s.trim()).filter(Boolean);
+  }
+
+  function currentRules() {
+    const r = state.status && state.status.config && state.status.config.rules;
+    return r || { FY: ['FY', '阜阳'], HF: ['HF', '合肥'], SH: ['SH', '上海'] };
+  }
+
+  function currentRatio() {
+    return {
+      FY: parseFloat($('ratioFY').value) || 0,
+      HF: parseFloat($('ratioHF').value) || 0,
+      SH: parseFloat($('ratioSH').value) || 0
+    };
+  }
+
+  // 与后端一致的按比例取整（最大余数法）
+  function computeCounts(total, ratio) {
+    const groups = ['FY', 'HF', 'SH'];
+    const sum = groups.reduce((a, g) => a + Math.max(0, ratio[g] || 0), 0);
+    if (sum <= 0 || !total) return { FY: 0, HF: 0, SH: 0 };
+    const raw = {}, counts = {};
+    groups.forEach(g => { raw[g] = total * Math.max(0, ratio[g] || 0) / sum; counts[g] = Math.floor(raw[g]); });
+    let remain = total - groups.reduce((a, g) => a + counts[g], 0);
+    const order = groups.slice().sort((a, b) => (raw[b] - Math.floor(raw[b])) - (raw[a] - Math.floor(raw[a])));
+    for (let i = 0; i < remain; i++) counts[order[i % order.length]]++;
+    return counts;
+  }
+
+  function updateDistPreview() {
+    const total = state.status ? state.status.main_total_rows : 0;
+    const c = computeCounts(total, currentRatio());
+    $('distPreview').innerHTML =
+      '按比例预计分配（共 <b>' + total + '</b> 行）：' +
+      '<span class="tag HF">HF ' + c.HF + '</span>' +
+      '<span class="tag FY">FY ' + c.FY + '</span>' +
+      '<span class="tag SH">SH ' + c.SH + '</span>';
+  }
+
+  // ---- 员工姓名输入（HF / FY / SH，默认每组 1 人，可增加，最少 1 人）----
+  function renderStaff(group) {
+    const box = $('staffList' + group);
+    const list = state.staff[group];
+    box.innerHTML = '';
+    list.forEach((name, idx) => {
+      const row = document.createElement('div');
+      row.className = 'staff-row';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = name;
+      input.placeholder = group + ' 员工' + (idx + 1) + ' 姓名';
+      input.addEventListener('input', () => { state.staff[group][idx] = input.value; });
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'staff-del';
+      del.textContent = '×';
+      del.title = '删除该员工';
+      del.disabled = list.length <= 1;
+      del.addEventListener('click', () => {
+        if (state.staff[group].length <= 1) return;
+        state.staff[group].splice(idx, 1);
+        renderStaff(group);
+      });
+      row.appendChild(input);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+    $('staffCount' + group).textContent = list.length + ' 人';
+  }
+
+  function initStaff(staff) {
+    GROUP_ORDER.forEach(g => {
+      const saved = staff && Array.isArray(staff[g]) ? staff[g].filter(x => String(x || '').trim()) : [];
+      state.staff[g] = saved.length ? saved.map(x => String(x).trim()) : [''];
+      renderStaff(g);
+    });
+    state.staffLoaded = true;
+  }
+
+  function addStaff(group) {
+    state.staff[group].push('');
+    renderStaff(group);
+    const inputs = $('staffList' + group).querySelectorAll('input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }
+
+  function getStaffForSubmit() {
+    const out = { FY: [], HF: [], SH: [] };
+    for (const g of GROUP_ORDER) {
+      const names = [];
+      state.staff[g].forEach(x => {
+        const s = String(x || '').trim();
+        if (s && !names.includes(s)) names.push(s);
+      });
+      if (!names.length) {
+        toast(g + ' 分组至少需要填写 1 个员工姓名', true);
+        const first = $('staffList' + g).querySelector('input');
+        if (first) first.focus();
+        return null;
+      }
+      out[g] = names;
+    }
+    return out;
+  }
+
+  async function refreshStatus() {
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '状态获取失败');
+      state.status = data;
+      $('statusDot').className = 'dot ok';
+      $('statusText').textContent = '已连接 · ' + data.server_time.slice(11, 16);
+      $('docLink').href = data.doc_url || $('docLink').href;
+      if (data.doc_name) $('docLink').title = data.doc_name;
+      // 在线文档选择列表
+      if ($('docSelect')) {
+        const docs = data.documents || [];
+        const sel = $('docSelect');
+        const prev = sel.value;
+        sel.innerHTML = '';
+        docs.forEach(d => {
+          const opt = document.createElement('option');
+          opt.value = d.file_id;
+          opt.textContent = (d.name || d.file_id) + '（' + d.file_id + '）' + (d.file_id === data.active_file_id ? ' · 当前' : '');
+          sel.appendChild(opt);
+        });
+        if (data.active_file_id) sel.value = data.active_file_id;
+        else if (prev && docs.some(d => d.file_id === prev)) sel.value = prev;
+        updateDocDeleteState();
+      }
+      if ($('docOpenLink')) $('docOpenLink').href = data.doc_url || '#';
+      if ($('docAddInput')) $('docAddInput').title = data.active_file_id || '';
+      if (data.doc_url) $('notifyLinkPreview').textContent = data.doc_url;
+      if (data.config && data.config.notify_text) $('notifyTextPreview').textContent = data.config.notify_text;
+      if (data.config && data.config.notify_configured === false) {
+        $('notifyBtn').disabled = true;
+        $('notifyBtn').title = '未配置钉钉机器人 webhook';
+      }
+      $('statTotal').textContent = data.main_total_rows;
+      $('statTotalSub').textContent = data.config.main_sheet;
+      if (data.addr_col !== null && data.addr_col !== undefined) {
+        $('statAddr').textContent = data.addr_col_letter + ' 列 · ' + (data.addr_header || '地址');
+        $('statAddrSub').textContent = '已填地址 ' + data.addr_filled + ' 行';
+      } else {
+        $('statAddr').textContent = '未创建';
+        $('statAddrSub').textContent = '首次操作自动在 A 列新增';
+      }
+      if (data.num_col !== null && data.num_col !== undefined) {
+        $('statNum').textContent = data.num_col_letter + ' 列 · ' + (data.num_header || '编号');
+        $('statNumSub').textContent = '按比例填写';
+      } else {
+        $('statNum').textContent = '未创建';
+        $('statNumSub').textContent = '首次操作自动新增';
+      }
+      $('statFY').textContent = data.sheet_counts.FY ?? 0;
+      $('statHF').textContent = data.sheet_counts.HF ?? 0;
+      $('statSH').textContent = data.sheet_counts.SH ?? 0;
+
+      if (data.config) {
+        if (!$('ratioFY').dataset.touched) $('ratioFY').value = data.config.ratio.FY;
+        if (!$('ratioHF').dataset.touched) $('ratioHF').value = data.config.ratio.HF;
+        if (!$('ratioSH').dataset.touched) $('ratioSH').value = data.config.ratio.SH;
+        if (!state.staffLoaded) initStaff(data.config.staff);
+      }
+      updateDistPreview();
+    } catch (e) {
+      $('statusDot').className = 'dot err';
+      $('statusText').textContent = '连接失败';
+      log('状态读取失败：' + e.message, 'err');
+    }
+  }
+
+  // ---- 上传 ----
+  function resetUpload() {
+    state.upload = null;
+    $('uploadPreview').classList.remove('show');
+    $('chosenFile').textContent = '';
+    $('fileInput').value = '';
+    hideResult('uploadResult');
+  }
+
+  async function onFileSelected(file) {
+    if (!file) return;
+    const nameLower = file.name.toLowerCase();
+    if (!nameLower.endsWith('.xlsx') && !nameLower.endsWith('.xlsm')) {
+      toast('仅支持 .xlsx / .xlsm 格式', true);
+      return;
+    }
+    $('chosenFile').textContent = file.name + '（' + Math.max(1, Math.round(file.size / 1024)) + ' KB）';
+    hideResult('uploadResult');
+    const fd = new FormData();
+    fd.append('file', file, file.name);
+    $('previewMeta').textContent = '正在读取 Excel…';
+    $('uploadPreview').classList.add('show');
+    $('appendBtn').disabled = true;
+    state.previewing = true;
+    try {
+      const res = await fetch('/api/preview_upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '读取失败');
+      state.upload = data;
+      let filterText = '';
+      if (data.filter_stats) {
+        const fs = data.filter_stats;
+        if (fs.status_col_found) {
+          filterText = '；<b>筛选后保留 ' + (data.kept_count ?? fs.kept) + ' 行</b>（仅订单状态=待使用且售后退款除外，筛掉状态不符 ' + fs.skipped_status + ' 行、售后退款 ' + fs.skipped_refund + ' 行）';
+        } else {
+          filterText = '；未找到「订单状态」列，未执行筛选';
+        }
+      }
+      $('previewMeta').innerHTML = '已读取 <b>' + escapeHtml(data.filename) + '</b>：共 <b>' + data.row_count + '</b> 行数据，' + data.headers.length + ' 列' + filterText +
+        (data.main_addr_header ? '；总表已有地址列「' + escapeHtml(data.main_addr_header) + '」' : '；总表暂无地址列，追加时将在 A 列新增「地址」');
+      const sel = $('addrSrcSelect');
+      sel.innerHTML = '';
+      const optNone = document.createElement('option');
+      optNone.value = '';
+      optNone.textContent = '（不指定，仅追加）';
+      sel.appendChild(optNone);
+      data.headers.forEach(h => {
+        const opt = document.createElement('option');
+        opt.value = String(h.index);
+        opt.textContent = h.name + (h.index === 0 ? '（第一列）' : '');
+        sel.appendChild(opt);
+      });
+      sel.value = (data.suggest_addr_index === null || data.suggest_addr_index === undefined) ? '' : String(data.suggest_addr_index);
+      $('addrNote').textContent = (sel.value !== '') ? '已自动匹配为地址列，可手动修改' : '可在下拉框中选择地址所在列';
+      $('appendBtn').disabled = false;
+      log('已读取上传文件 ' + data.filename + '，' + data.row_count + ' 行');
+    } catch (e) {
+      state.upload = null;
+      $('previewMeta').textContent = '读取失败：' + e.message;
+      showResult('uploadResult', '读取失败：' + e.message, 'err');
+      log('读取上传文件失败：' + e.message, 'err');
+      toast('读取失败：' + e.message, true);
+    } finally {
+      state.previewing = false;
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---- 事件绑定 ----
+  $('dropzone').addEventListener('dragover', e => { e.preventDefault(); $('dropzone').classList.add('drag'); });
+  $('dropzone').addEventListener('dragleave', () => $('dropzone').classList.remove('drag'));
+  $('dropzone').addEventListener('drop', e => {
+    e.preventDefault(); $('dropzone').classList.remove('drag');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) onFileSelected(e.dataTransfer.files[0]);
+  });
+  $('fileInput').addEventListener('change', e => { if (e.target.files[0]) onFileSelected(e.target.files[0]); });
+  $('cancelUploadBtn').addEventListener('click', resetUpload);
+
+  $('appendBtn').addEventListener('click', async () => {
+    if (!state.upload) return;
+    setLoading($('appendBtn'), true);
+    hideResult('uploadResult');
+    try {
+      const selVal = $('addrSrcSelect').value;
+      const res = await apiJSON('/api/append', {
+        token: state.upload.token,
+        addr_src_idx: selVal === '' ? null : parseInt(selVal, 10),
+        dedupe: true
+      });
+      showResult('uploadResult', res.message, 'ok');
+      log(res.message, 'ok');
+      toast('追加完成：新增 ' + res.added + ' 行');
+      resetUpload();
+      await refreshStatus();
+    } catch (e) {
+      showResult('uploadResult', '追加失败：' + e.message, 'err');
+      log('追加失败：' + e.message, 'err');
+      toast('追加失败：' + e.message, true);
+    } finally {
+      setLoading($('appendBtn'), false);
+    }
+  });
+
+  ['ratioFY', 'ratioHF', 'ratioSH'].forEach(id => {
+    $(id).addEventListener('input', () => { $(id).dataset.touched = '1'; updateDistPreview(); });
+  });
+  document.querySelectorAll('.add-staff').forEach(btn => {
+    btn.addEventListener('click', () => addStaff(btn.dataset.group));
+  });
+  GROUP_ORDER.forEach(g => renderStaff(g));
+
+  function updateDocDeleteState() {
+    const btn = $('deleteDocBtn');
+    if (!btn) return;
+    const fid = $('docSelect') ? $('docSelect').value : '';
+    const active = state.status ? state.status.active_file_id : '';
+    const isDefault = fid === 'clrDaYZDI8ck';
+    const isActive = fid && fid === active;
+    btn.disabled = !fid || isDefault;
+    btn.title = !fid ? '请先选择表格'
+      : (isDefault ? '默认表格《实时单共享表格》不能删除'
+        : (isActive ? '删除后会自动切换回默认表格《实时单共享表格》（不会删除 WPS 云文档）'
+          : '从列表中移除该表格（不会删除 WPS 云文档）'));
+  }
+
+  async function docAction(url, payload, okToast) {
+    hideResult('docResult');
+    try {
+      const res = await apiJSON(url, payload);
+      showResult('docResult', res.message, 'ok');
+      log(res.message, 'ok');
+      toast(okToast || '操作成功');
+      await refreshStatus();
+      return true;
+    } catch (e) {
+      showResult('docResult', '操作失败：' + e.message, 'err');
+      log('文档操作失败：' + e.message, 'err');
+      toast('操作失败：' + e.message, true);
+      return false;
+    }
+  }
+
+  if ($('switchDocBtn')) {
+    $('switchDocBtn').addEventListener('click', async () => {
+      const fid = $('docSelect').value;
+      if (!fid) { toast('请选择要切换的表格', true); return; }
+      setLoading($('switchDocBtn'), true);
+      await docAction('/api/docs/select', { file_id: fid }, '已切换在线表格');
+      setLoading($('switchDocBtn'), false);
+    });
+    $('addDocBtn').addEventListener('click', async () => {
+      const raw = $('docAddInput').value.trim();
+      if (!raw) { toast('请粘贴金山文档链接或 file_id', true); return; }
+      setLoading($('addDocBtn'), true);
+      if (await docAction('/api/docs/add', { url_or_id: raw }, '已添加在线表格')) $('docAddInput').value = '';
+      setLoading($('addDocBtn'), false);
+    });
+    $('docSelect').addEventListener('change', updateDocDeleteState);
+    $('deleteDocBtn').addEventListener('click', async () => {
+      const fid = $('docSelect').value;
+      if (!fid) return;
+      const opt = $('docSelect').selectedOptions[0];
+      const label = opt ? opt.textContent : fid;
+      const ok = window.confirm('确定从表格列表中删除「' + label + '」吗？\n\n仅从本服务列表移除，不会删除 WPS 云文档。\n如果是当前正在使用的表格，删除后会自动切换回默认表格《实时单共享表格》。\n默认的《实时单共享表格》不能删除。');
+      if (!ok) return;
+      setLoading($('deleteDocBtn'), true);
+      await docAction('/api/docs/delete', { file_id: fid }, '已删除所选表格');
+      setLoading($('deleteDocBtn'), false);
+      updateDocDeleteState();
+    });
+  }
+
+  $('normalizeDatesBtn').addEventListener('click', async () => {
+    setLoading($('normalizeDatesBtn'), true);
+    hideResult('normalizeDatesResult');
+    try {
+      const res = await apiJSON('/api/normalize_dates', {});
+      showResult('normalizeDatesResult', res.message, 'ok');
+      log(res.message, 'ok');
+      toast('日期格式标准化完成');
+      await refreshStatus();
+    } catch (e) {
+      showResult('normalizeDatesResult', '标准化失败：' + e.message, 'err');
+      log('日期格式标准化失败：' + e.message, 'err');
+      toast('标准化失败：' + e.message, true);
+    } finally {
+      setLoading($('normalizeDatesBtn'), false);
+    }
+  });
+
+  $('syncTagsBtn').addEventListener('click', async () => {
+    setLoading($('syncTagsBtn'), true);
+    hideResult('syncTagsResult');
+    try {
+      const res = await apiJSON('/api/sync_tags', {});
+      showResult('syncTagsResult', res.message, 'ok');
+      log(res.message, 'ok');
+      toast('同步标签完成');
+      await refreshStatus();
+    } catch (e) {
+      showResult('syncTagsResult', '同步失败：' + e.message, 'err');
+      log('同步标签失败：' + e.message, 'err');
+      toast('同步失败：' + e.message, true);
+    } finally {
+      setLoading($('syncTagsBtn'), false);
+    }
+  });
+
+  $('notifyBtn').addEventListener('click', async () => {
+    setLoading($('notifyBtn'), true);
+    hideResult('notifyResult');
+    try {
+      const res = await apiJSON('/api/notify', {});
+      showResult('notifyResult', res.message || '已发送钉钉通知', 'ok');
+      log(res.message || '已发送钉钉通知', 'ok');
+      toast('钉钉通知已发送');
+    } catch (e) {
+      showResult('notifyResult', '发送失败：' + e.message, 'err');
+      log('钉钉通知发送失败：' + e.message, 'err');
+      toast('发送失败：' + e.message, true);
+    } finally {
+      setLoading($('notifyBtn'), false);
+    }
+  });
+
+  function staffSummary(staffCounts) {
+    if (!staffCounts) return '';
+    const lines = [];
+    GROUP_ORDER.forEach(g => {
+      const c = staffCounts[g] || {};
+      const names = Object.keys(c).filter(n => c[n] > 0);
+      if (names.length) lines.push(g + '：' + names.map(n => n + ' ' + c[n] + ' 行').join('，'));
+    });
+    return lines.length ? lines.join('；') : '';
+  }
+
+  async function doSplit(dryRun) {
+    if (state.previewing) { toast('Excel 正在读取，请稍候再试', true); return; }
+    const pendingUpload = !!state.upload;
+    if (dryRun && pendingUpload) {
+      toast('预演不会上传 Excel；请直接点击「执行分表到 HF / FY / SH」自动上传并分表', true);
+      return;
+    }
+    if (!pendingUpload && state.status && state.status.main_total_rows === 0) {
+      toast('总表当前为空：请先选择 Excel，再点击「执行分表到 HF / FY / SH」自动上传并分表', true);
+      const dz = $('dropzone');
+      if (dz && dz.scrollIntoView) dz.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const rules = currentRules();
+    if (!rules.FY.length && !rules.HF.length && !rules.SH.length) {
+      toast('请先填写地址匹配关键词', true);
+      return;
+    }
+    const ratio = currentRatio();
+    if (!(ratio.FY + ratio.HF + ratio.SH > 0)) { toast('比例必须大于 0', true); return; }
+    if (ratio.FY < 0 || ratio.HF < 0 || ratio.SH < 0) { toast('比例不能为负数', true); return; }
+    const staff = getStaffForSubmit();
+    if (!staff) return;
+    const btn = dryRun ? $('dryRunBtn') : $('splitBtn');
+    setLoading(btn, true);
+    if (!dryRun) $('dryRunBtn').disabled = true; else $('splitBtn').disabled = true;
+    hideResult('splitResult');
+    try {
+      let uploadMsg = '';
+      if (pendingUpload && !dryRun) {
+        showResult('splitResult', '正在自动上传 Excel 到「总表」…', 'info');
+        const selVal = $('addrSrcSelect').value;
+        let ap;
+        try {
+          ap = await apiJSON('/api/append', {
+            token: state.upload.token,
+            addr_src_idx: selVal === '' ? null : parseInt(selVal, 10),
+            dedupe: true
+          });
+        } catch (e) {
+          showResult('splitResult', '自动上传失败：' + e.message, 'err');
+          log('自动上传失败：' + e.message, 'err');
+          toast('自动上传失败：' + e.message, true);
+          return;
+        }
+        uploadMsg = ap.message;
+        log('自动上传：' + ap.message, 'ok');
+        resetUpload();
+        showResult('splitResult', 'Excel 已自动追加，正在按比例填写编号并分表…', 'info');
+      }
+      const res = await apiJSON('/api/split', { rules, ratio, dry_run: dryRun, unaddressed_mode: $('noAddrMode').value, staff });
+      const s = res.stats || res;
+      let msg = res.message;
+      if (res.number_message) msg = res.number_message + '\n' + msg;
+      if (uploadMsg) msg = '自动上传：' + uploadMsg + '\n' + msg;
+      if (res.written) {
+        msg += '\n已写入：HF ' + res.written.HF + ' 行，FY ' + res.written.FY + ' 行，SH ' + res.written.SH + ' 行';
+      }
+      const staffLines = staffSummary(res.staff_counts || s.staff_counts);
+      if (staffLines) msg += '\n员工分配' + (dryRun ? '（预演）' : '') + '：' + staffLines;
+      if (s.unmatched_samples && s.unmatched_samples.length) {
+        msg += '\n未匹配地址示例：' + s.unmatched_samples.slice(0, 5).map(x => '第' + x.row + '行「' + x.address + '」').join('；');
+      }
+      if (s.conflicts) msg += '\n提示：有 ' + s.conflicts + ' 行同时命中多个分组，已按更长关键词归类。';
+      showResult('splitResult', msg, dryRun ? 'info' : 'ok');
+      log(res.message, dryRun ? 'info' : 'ok');
+      toast(dryRun ? '预演完成' : '分表执行完成');
+      if (!dryRun) await refreshStatus();
+    } catch (e) {
+      showResult('splitResult', (dryRun ? '预演失败：' : '分表失败：') + e.message, 'err');
+      log((dryRun ? '预演失败：' : '分表失败：') + e.message, 'err');
+      toast((dryRun ? '预演失败：' : '分表失败：') + e.message, true);
+    } finally {
+      setLoading(btn, false);
+      $('dryRunBtn').disabled = false;
+      $('splitBtn').disabled = false;
+    }
+  }
+  $('splitBtn').addEventListener('click', () => {
+    const pending = state.upload ? '（会先自动上传已选择的 Excel）' : '';
+    const ok = window.confirm('将完成：自动上传' + pending + ' → 按比例填写编号（分城市比例）→ 按地址分表 → 平均分配员工名单。\n只追加新名单，HF / FY / SH 已有名单保留不动，不会覆盖。\n\n确定执行吗？');
+    if (ok) doSplit(false);
+  });
+  $('dryRunBtn').addEventListener('click', () => doSplit(true));
+
+  $('saveRatioStaffBtn').addEventListener('click', async () => {
+    const ratio = currentRatio();
+    if (!(ratio.FY + ratio.HF + ratio.SH > 0)) { toast('比例必须大于 0', true); return; }
+    if (ratio.FY < 0 || ratio.HF < 0 || ratio.SH < 0) { toast('比例不能为负数', true); return; }
+    const staff = getStaffForSubmit();
+    if (!staff) return;
+    setLoading($('saveRatioStaffBtn'), true);
+    hideResult('splitResult');
+    try {
+      const res = await apiJSON('/api/config', { ratio, staff });
+      const msg = (res.message || '设置已保存') +
+        '：比例 HF ' + ratio.HF + ' / FY ' + ratio.FY + ' / SH ' + ratio.SH +
+        '；员工 HF：' + staff.HF.join('、') + '；FY：' + staff.FY.join('、') + '；SH：' + staff.SH.join('、');
+      showResult('splitResult', msg, 'ok');
+      log('已保存比例与员工配置（无需文件）', 'ok');
+      toast('比例与员工配置已保存');
+      await refreshStatus();
+    } catch (e) {
+      showResult('splitResult', '保存失败：' + e.message, 'err');
+      log('保存比例与员工配置失败：' + e.message, 'err');
+      toast('保存失败：' + e.message, true);
+    } finally {
+      setLoading($('saveRatioStaffBtn'), false);
+    }
+  });
+
+  // 初始化
+  log('分表助手已加载，正在连接在线文档…');
+  refreshStatus();
+  setInterval(() => { if (!document.hidden) refreshStatus(); }, 60000);
+})();
+</script>
+</body>
+</html>

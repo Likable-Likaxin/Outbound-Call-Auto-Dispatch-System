@@ -1,0 +1,22 @@
+# 运行时配置（含 WPS 凭据 / 钉钉密钥）——禁止提交
+config.json
+config.local.json
+
+# 运行时数据
+logs/
+uploads/
+*.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器/系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

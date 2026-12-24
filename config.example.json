@@ -1,0 +1,34 @@
+{
+  "wps_sid": "请填入金山文档登录 Cookie wps_sid（勿提交真实值）",
+  "file_id": "clrDaYZDI8ck",
+  "doc_url": "https://www.kdocs.cn/l/clrDaYZDI8ck",
+  "doc_name": "实时单共享表格.xlsx",
+  "default_file_id": "clrDaYZDI8ck",
+  "active_file_id": "clrDaYZDI8ck",
+  "documents": [
+    {
+      "file_id": "clrDaYZDI8ck",
+      "name": "实时单共享表格.xlsx",
+      "url": "https://www.kdocs.cn/l/clrDaYZDI8ck"
+    }
+  ],
+  "main_sheet": "总表",
+  "sub_sheets": ["FY", "HF", "SH"],
+  "ratio": { "FY": 1, "HF": 1, "SH": 1 },
+  "number_mode": "block",
+  "number_pad": 4,
+  "unaddressed_mode": "number",
+  "rules": {
+    "FY": ["FY", "阜阳"],
+    "HF": ["HF", "合肥"],
+    "SH": ["SH", "上海"]
+  },
+  "staff": { "FY": [], "HF": [], "SH": [] },
+  "addr_header": "地址",
+  "num_header": "编号",
+  "name_header": "姓名",
+  "dingtalk_webhook": "",
+  "dingtalk_secret": "",
+  "notify_text": "【名单已经分配完成】",
+  "port": 8083
+}
