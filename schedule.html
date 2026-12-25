@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>排班表 · 实时单分表助手</title>
+<style>
+  :root {
+    --bg: #f3f6fb; --card: #fff; --ink: #101828; --muted: #667085; --line: #e6ecf5;
+    --blue: #2f6bff; --blue-dark: #1d4ed8; --green: #0e9f6e; --green-dark: #0b855c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(900px 420px at 6% -6%, rgba(47,107,255,.10), transparent 62%),
+                radial-gradient(760px 380px at 100% 0%, rgba(14,159,110,.07), transparent 62%);
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1740px; margin: 0 auto; padding: 22px 20px 50px; }
+
+  .hero {
+    position: relative; overflow: hidden; border-radius: 20px; padding: 20px 24px; margin-bottom: 16px;
+    color: #fff; background: linear-gradient(120deg, #0b1f4d 0%, #163b8f 48%, #2b63dc 100%);
+    box-shadow: 0 18px 42px rgba(16, 48, 125, .25);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 13px; background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.28); display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800; color: #fff;
+  }
+  .brand h1 { margin: 0; font-size: 21px; font-weight: 750; letter-spacing: .3px; }
+  .brand p { margin: 3px 0 0; font-size: 12.5px; color: rgba(255,255,255,.74); }
+  .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .status { font-size: 12.5px; color: rgba(255,255,255,.85); padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
+  .status.dirty { color: #fff; background: rgba(245,158,11,.75); border-color: rgba(255,255,255,.35); }
+  .btn-light, .btn-green, .btn-secondary {
+    border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer; font-size: 13.5px; font-weight: 650;
+    font-family: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    text-decoration: none; transition: .15s; white-space: nowrap;
+  }
+  .btn-light { background: #fff; color: #163b8f; box-shadow: 0 6px 16px rgba(6,18,48,.22); }
+  .btn-light:hover { transform: translateY(-1px); }
+  .btn-green { background: linear-gradient(135deg, #12b981, #0b9a6a); color: #fff; box-shadow: 0 8px 18px rgba(14,159,110,.28); }
+  .btn-green:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 11px 22px rgba(14,159,110,.34); }
+  .btn-green:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-secondary { background: #f1f4fa; color: #344054; box-shadow: inset 0 0 0 1px #e2e8f2; }
+  .btn-secondary:hover { background: #e8edf6; }
+  .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; animation: spin .7s linear infinite; display: none; }
+  .btn-green.loading .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toolbar {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.03), 0 8px 22px rgba(16,24,40,.04);
+    margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .legend .legend-title { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; border: 1px solid transparent; }
+  .chip-early { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+  .chip-bai { background: #e3f8ef; color: #087443; border-color: #b7ebd0; }
+  .chip-late { background: #f3e8ff; color: #7e22ce; border-color: #d8b4fe; }
+  .chip-rest { background: #f1f4fa; color: #475467; border-color: #dbe2ee; }
+  .add-date-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .add-date-box label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  input[type="date"] {
+    border: 1px solid #d7dfec; border-radius: 9px; padding: 7px 9px; font-size: 13px;
+    font-family: inherit; color: var(--ink); outline: none; background: #fff;
+  }
+  input[type="date"]:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47,107,255,.14); }
+
+  .city-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.03), 0 10px 26px rgba(16,24,40,.045);
+    margin-bottom: 16px; overflow: hidden;
+  }
+  .city-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, #f8faff, #ffffff);
+  }
+  .city-card[data-city="合肥"] .city-head { background: linear-gradient(90deg, #eef5ff, #fff 70%); }
+  .city-card[data-city="阜阳"] .city-head { background: linear-gradient(90deg, #effaf5, #fff 70%); }
+  .city-card[data-city="上海"] .city-head { background: linear-gradient(90deg, #fff8ec, #fff 70%); }
+  .city-title { display: flex; align-items: center; gap: 8px; }
+  .city-badge { font-size: 16px; font-weight: 750; }
+  .city-card[data-city="合肥"] .city-badge { color: #1d4ed8; }
+  .city-card[data-city="阜阳"] .city-badge { color: #087443; }
+  .city-card[data-city="上海"] .city-badge { color: #b45309; }
+  .city-code { font-size: 11.5px; font-weight: 650; color: var(--muted); background: #eef2f8; padding: 1px 7px; border-radius: 999px; }
+  .city-count { font-size: 12px; color: var(--muted); }
+  .table-wrap { overflow: auto; max-height: 70vh; }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: max-content; }
+  th, td { border-right: 1px solid #e8edf5; border-bottom: 1px solid #e8edf5; padding: 6px 8px; text-align: center; white-space: nowrap; }
+  thead th {
+    position: sticky; top: 0; z-index: 3; background: #f5f8fc; color: #344054;
+    font-size: 12px; font-weight: 700; padding: 7px 8px; vertical-align: middle;
+  }
+  .name-col, .name-cell {
+    position: sticky; left: 0; z-index: 2; background: #fff; min-width: 150px; text-align: left;
+  }
+  thead .name-col { z-index: 4; background: #f5f8fc; }
+  .name-wrap { display: flex; align-items: center; gap: 5px; }
+  .name-input {
+    flex: 1; min-width: 90px; width: 100%; border: 1px solid transparent; background: transparent;
+    border-radius: 7px; padding: 5px 7px; font-size: 13px; font-family: inherit; color: var(--ink); font-weight: 600;
+  }
+  .name-input:hover { border-color: #d7dfec; background: #fff; }
+  .name-input:focus { outline: none; border-color: var(--blue); background: #fff; box-shadow: 0 0 0 3px rgba(47,107,255,.12); }
+  .del-row, .del-date {
+    border: 0; background: transparent; color: #98a2b3; cursor: pointer; border-radius: 6px;
+    width: 24px; height: 24px; font-size: 15px; line-height: 1;
+  }
+  .del-row:hover, .del-date:hover { background: #fee4e2; color: #b42318; }
+  .del-date { position: absolute; right: 2px; top: 2px; width: 18px; height: 18px; font-size: 12px; }
+  .dt-head { position: relative; padding-right: 14px; }
+  .dt-date { font-size: 12px; font-weight: 700; color: #344054; }
+  .dt-week { font-size: 10.5px; color: var(--muted); font-weight: 500; margin-top: 1px; }
+  .shift-cell { padding: 4px 6px; }
+  .shift-picker { position: relative; display: inline-block; min-width: 86px; }
+  .shift-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 8px 5px 10px; border: 1px solid #d7dfec; border-radius: 8px;
+    font-size: 12.5px; font-family: inherit; font-weight: 700; color: #344054; cursor: pointer;
+    background: #fff; box-shadow: inset 4px 0 0 #cbd5e1; transition: filter .12s;
+  }
+  .shift-btn:hover { filter: brightness(.96); }
+  .shift-caret { font-size: 10px; opacity: .65; }
+  .shift-picker[data-val="早班"] .shift-btn { background: #dbeafe; border-color: #60a5fa; color: #1d4ed8; box-shadow: inset 4px 0 0 #2563eb; }
+  .shift-picker[data-val="白班"] .shift-btn { background: #dcfce7; border-color: #4ade80; color: #15803d; box-shadow: inset 4px 0 0 #16a34a; }
+  .shift-picker[data-val="晚班"] .shift-btn { background: #f3e8ff; border-color: #c084fc; color: #6b21a8; box-shadow: inset 4px 0 0 #9333ea; }
+  .shift-picker[data-val="休息"] .shift-btn { background: #eef2f7; border-color: #cbd5e1; color: #64748b; box-shadow: inset 4px 0 0 #94a3b8; }
+  .shift-picker[data-val=""] .shift-btn { color: #98a2b3; background: #fff; }
+  .shift-menu {
+    display: none; position: fixed; z-index: 1000; min-width: 150px;
+    background: #fff; border: 1px solid #dbe2ee; border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(16, 24, 40, .18); padding: 4px;
+  }
+  .shift-picker.open .shift-menu { display: block; }
+  .shift-option {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    border: 0; border-radius: 7px; padding: 6px 9px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; text-align: left; font-family: inherit; margin-bottom: 2px;
+  }
+  .shift-option:last-child { margin-bottom: 0; }
+  .shift-option:hover { filter: brightness(.94); }
+  .shift-option .opt-time { font-size: 10.5px; font-weight: 500; opacity: .72; }
+  .empty-row td { color: var(--muted); padding: 18px; font-size: 13px; }
+
+  .loading-box { text-align: center; color: var(--muted); padding: 40px 10px; font-size: 14px; }
+  .shift-rest-panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.03), 0 8px 22px rgba(16,24,40,.04); }
+  .sr-title { font-size: 13px; font-weight: 700; color: #344054; margin-bottom: 9px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sr-title span { font-size: 11.8px; font-weight: 500; color: var(--muted); }
+  .shift-rest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .shift-rest-item { border: 1px solid #e7ecf5; border-radius: 11px; padding: 9px 10px; background: #fbfcfe; display: flex; flex-direction: column; gap: 7px; }
+  .shift-rest-item[data-shift="早班"] { border-top: 3px solid #60a5fa; }
+  .shift-rest-item[data-shift="白班"] { border-top: 3px solid #4ade80; }
+  .shift-rest-item[data-shift="晚班"] { border-top: 3px solid #a855f7; }
+  .sri-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sri-head .time { font-size: 11.5px; color: var(--muted); }
+  .shift-rest-item .add-rest { align-self: flex-start; }
+  @media (max-width: 720px) { .shift-rest-grid { grid-template-columns: 1fr; } }
+
+  .rest-flag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #b45309; background: #fffaf0; border: 1px solid #fde2b8; border-radius: 999px; padding: 4px 11px; cursor: pointer; user-select: none; }
+  .rest-flag input { accent-color: #d97706; width: 14px; height: 14px; cursor: pointer; }
+  .rest-col, .rest-cell { min-width: 150px; text-align: left; }
+  thead .rest-col { background: #f5f8fc; }
+  .rest-chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .rest-chip { display: inline-flex; align-items: center; gap: 3px; background: #fff3df; color: #b45309; border: 1px solid #f5d59b; border-radius: 999px; padding: 2px 4px 2px 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .rest-chip .del-rest { border: 0; background: transparent; color: #b45309; cursor: pointer; border-radius: 50%; width: 16px; height: 16px; line-height: 1; font-size: 12px; padding: 0; }
+  .rest-chip .del-rest:hover { background: #fee4e2; color: #b42318; }
+  .add-rest { border: 1px dashed #c8d5ea; background: #fff; color: #667085; border-radius: 999px; height: 22px; padding: 0 8px; font-size: 12px; cursor: pointer; font-family: inherit; font-weight: 700; }
+  .add-rest:hover { border-color: #f59e0b; color: #b45309; background: #fffaf0; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; z-index: 300; padding: 20px; }
+  .modal-backdrop.show { display: flex; }
+  .modal-card { background: #fff; border-radius: 16px; max-width: 94vw; box-shadow: 0 24px 60px rgba(15,23,42,.35); overflow: hidden; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .modal-head h3 { margin: 0; font-size: 15.5px; }
+  .modal-close { border: 0; background: #eef2f8; color: #475467; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 15px; line-height: 1; }
+  .modal-close:hover { background: #fee4e2; color: #b42318; }
+  .modal-body { padding: 14px 16px 16px; }
+  .rest-form { display: flex; gap: 12px; flex-wrap: wrap; }
+  .rest-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .rest-form input[type="time"] { border: 1px solid #d7dfec; border-radius: 9px; padding: 7px 9px; font-size: 13px; font-family: inherit; color: var(--ink); }
+  .rest-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .rest-tip { font-size: 11.8px; color: var(--muted); margin-top: 10px; }
+
+  .toast {
+    position: fixed; right: 22px; bottom: 22px; z-index: 99; background: #101828; color: #fff;
+    padding: 12px 18px; border-radius: 12px; font-size: 13px; box-shadow: 0 12px 32px rgba(15,23,42,.28);
+    opacity: 0; transform: translateY(10px); transition: .22s; pointer-events: none; max-width: 420px;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  .toast.err { background: #b42318; }
+  .toast.ok { background: #0b855c; }
+  @media (max-width: 720px) {
+    .wrap { padding: 14px 10px 36px; }
+    .hero { padding: 16px; }
+    .brand h1 { font-size: 18px; }
+    .table-wrap { max-height: 60vh; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="brand">
+      <div class="logo">排</div>
+      <div>
+        <h1>排班表 · 网页版</h1>
+        <p id="docName">加载中…</p>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <span class="status" id="saveStatus">加载中…</span>
+      <a class="btn-light" href="/" target="_blank" rel="noopener">分表助手 ↗</a>
+      <button class="btn-green" id="saveBtn"><span class="spinner"></span>保存排班表</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="legend">
+      <span class="legend-title">班次：</span>
+      <span class="chip chip-early" id="legendEarly">早班 08:00-17:00</span>
+      <span class="chip chip-bai" id="legendBai">白班 09:00-18:00</span>
+      <span class="chip chip-late" id="legendLate">晚班 12:00-21:00</span>
+      <span class="chip chip-rest">休息</span>
+    </div>
+    <div class="add-date-box">
+      <label class="rest-flag" title="勾选后：当前时间处于对应班次休息时间段内、或当天排「休息」的员工，分员工时会跳过、不下发名单"><input type="checkbox" id="restNoDispatch" checked> 休息时间不下发名单</label>
+      <label for="newDateInput">添加日期列：</label>
+      <input type="date" id="newDateInput" title="开始日期">
+      <span style="color:var(--muted);font-size:12.5px">至</span>
+      <input type="date" id="newDateEndInput" title="结束日期（可选；不选则只加开始日期）">
+      <button class="btn-secondary" id="addDateBtn">＋ 添加日期</button>
+      <button class="btn-secondary" id="reloadExcelBtn" style="background:#e0f2fe;color:#0369a1;box-shadow:inset 0 0 0 1px #bae6fd" title="从在线文档「出勤」工作表重新读取排班表并刷新页面">读取Excel排班表</button>
+    </div>
+  </div>
+
+  <div class="shift-rest-panel">
+    <div class="sr-title">休息时间设置（按班次对应）<span>白班 / 早班 / 晚班 各自对应的休息时间段，可添加多个；休息时间内对应班次的员工默认不下发名单</span></div>
+    <div class="shift-rest-grid" id="shiftRestGrid"></div>
+  </div>
+
+  <div id="loadingBox" class="loading-box">正在读取排班表…</div>
+  <div id="cities"></div>
+</div>
+
+<div class="modal-backdrop" id="restModal">
+  <div class="modal-card" style="width:360px">
+    <div class="modal-head"><h3 id="restModalTitle">添加休息时间段</h3><button class="modal-close" id="restModalClose" title="关闭">×</button></div>
+    <div class="modal-body">
+      <div class="rest-form">
+        <label>开始时间<input type="time" id="restStartInput" value="12:00"></label>
+        <label>结束时间<input type="time" id="restEndInput" value="13:00"></label>
+      </div>
+      <div class="rest-tip">每个班次可添加多个休息时间段；休息时间内对应班次的员工默认不下发名单。示例：11:00 - 12:00。</div>
+      <div class="rest-modal-actions">
+        <button class="btn-secondary" id="restCancelBtn">取消</button>
+        <button class="btn-green" id="restConfirmBtn">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const CITIES = [
+    { name: '合肥', code: 'HF' },
+    { name: '阜阳', code: 'FY' },
+    { name: '上海', code: 'SH' },
+  ];
+  const SHIFT_OPTIONS = ['白班', '早班', '晚班', '休息'];
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const state = {
+    dates: [],
+    rows: { '合肥': [], '阜阳': [], '上海': [] },
+    docName: '',
+    docUrl: '',
+    source: '',
+    dirty: false,
+    restNoDispatch: true,
+    shiftRests: { '早班': [], '白班': [], '晚班': [] },
+    restTarget: null,
+  };
+
+  const $ = id => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  let toastTimer = null;
+  function toast(msg, kind) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
+  }
+  function markDirty() {
+    state.dirty = true;
+    const st = $('saveStatus');
+    st.textContent = '有未保存修改';
+    st.className = 'status dirty';
+  }
+  function markSaved(msg) {
+    state.dirty = false;
+    const st = $('saveStatus');
+    const now = new Date().toTimeString().slice(0, 8);
+    st.textContent = msg || ('已保存 · ' + now);
+    st.className = 'status';
+  }
+  function weekday(d) {
+    const dt = new Date(d + 'T00:00:00');
+    return isNaN(dt.getTime()) ? '' : WEEKDAYS[dt.getDay()];
+  }
+  function normalizeDateStr(d) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '').trim());
+    return m ? m[0] : '';
+  }
+
+  const SHIFT_COLORS = {
+    '早班': { bg: '#dbeafe', fg: '#1d4ed8' },
+    '白班': { bg: '#dcfce7', fg: '#15803d' },
+    '晚班': { bg: '#f3e8ff', fg: '#6b21a8' },
+    '休息': { bg: '#eef2f7', fg: '#64748b' },
+  };
+  const SHIFT_TIMES = { '早班': '08:00-17:00', '白班': '09:00-18:00', '晚班': '12:00-21:00', '休息': '' };
+  function shiftSelectHtml(city, idx, date, val) {
+    val = SHIFT_OPTIONS.includes(val) ? val : '';
+    let opts = '<button type="button" class="shift-option" data-val="" style="background:#ffffff;color:#98a2b3;border:1px solid #eef2f7"><span>—</span></button>';
+    SHIFT_OPTIONS.forEach(s => {
+      const col = SHIFT_COLORS[s];
+      opts += '<button type="button" class="shift-option" data-val="' + s + '" style="background:' + col.bg + ';color:' + col.fg + '">' +
+        '<span>' + s + '</span>' + (SHIFT_TIMES[s] ? '<span class="opt-time">' + SHIFT_TIMES[s] + '</span>' : '') + '</button>';
+    });
+    return '<div class="shift-picker" data-city="' + esc(city) + '" data-idx="' + idx +
+      '" data-date="' + esc(date) + '" data-val="' + esc(val) + '">' +
+      '<button type="button" class="shift-btn"><span class="shift-label">' + esc(val || '—') + '</span><span class="shift-caret">▾</span></button>' +
+      '<div class="shift-menu">' + opts + '</div></div>';
+  }
+
+  function closeShiftMenus(except) {
+    document.querySelectorAll('.shift-picker.open').forEach(p => {
+      if (p !== except) p.classList.remove('open');
+    });
+  }
+  function openShiftMenu(picker) {
+    const wasOpen = picker.classList.contains('open');
+    closeShiftMenus(picker);
+    if (wasOpen) { picker.classList.remove('open'); return; }
+    picker.classList.add('open');
+    const btn = picker.querySelector('.shift-btn');
+    const menu = picker.querySelector('.shift-menu');
+    const r = btn.getBoundingClientRect();
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    let left = r.left;
+    if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
+    let top = r.bottom + 4;
+    if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 4);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+  }
+
+  function renderAll() {
+    const box = $('cities');
+    box.innerHTML = '';
+    CITIES.forEach(city => {
+      const rows = state.rows[city.name] || [];
+      const card = document.createElement('section');
+      card.className = 'city-card';
+      card.dataset.city = city.name;
+      let head = '<div class="city-head"><div class="city-title"><span class="city-badge">' +
+        esc(city.name) + '</span><span class="city-code">' + esc(city.code) + '</span>' +
+        '<span class="city-count">' + rows.length + ' 人</span></div>' +
+        '<button class="btn-secondary add-person" data-city="' + esc(city.name) + '">＋ 添加人员</button></div>';
+      let table = '<div class="table-wrap"><table><thead><tr><th class="name-col">姓名</th>';
+      state.dates.forEach(d => {
+        table += '<th class="date-col"><div class="dt-head"><div class="dt-date">' + esc(d) +
+          '</div><div class="dt-week">' + esc(weekday(d)) + '</div>' +
+          (state.dates.length > 1 ? '<button class="del-date" data-date="' + esc(d) + '" title="删除该日期列">×</button>' : '') +
+          '</div></th>';
+      });
+      table += '</tr></thead><tbody>';
+      if (!rows.length) {
+        table += '<tr class="empty-row"><td colspan="' + (state.dates.length + 1) + '">暂无人员，点击右上角「＋ 添加人员」添加</td></tr>';
+      } else {
+        rows.forEach((row, idx) => {
+          table += '<tr><td class="name-cell"><div class="name-wrap">' +
+            '<input class="name-input" data-city="' + esc(city.name) + '" data-idx="' + idx +
+            '" value="' + esc(row.name || '') + '" placeholder="输入姓名">' +
+            '<button class="del-row" data-city="' + esc(city.name) + '" data-idx="' + idx + '" title="删除该人员">×</button></div></td>';
+          state.dates.forEach(d => {
+            const val = row.shifts[d] || '';
+            table += '<td class="shift-cell">' + shiftSelectHtml(city.name, idx, d, val) + '</td>';
+          });
+          table += '</tr>';
+        });
+      }
+      table += '</tbody></table></div>';
+      card.innerHTML = head + table;
+      box.appendChild(card);
+    });
+  }
+
+  function addPerson(city) {
+    const shifts = {};
+    state.dates.forEach(d => { shifts[d] = '休息'; });
+    state.rows[city].push({ name: '', shifts });
+    renderAll();
+    markDirty();
+    const inputs = document.querySelectorAll('.city-card[data-city="' + city + '"] .name-input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }
+
+  function deleteRow(city, idx) {
+    const row = state.rows[city][idx];
+    if (!row) return;
+    const label = (row.name || '').trim();
+    if (!confirm('确定删除 ' + city + (label ? ' 的「' + label + '」' : ' 的这行人员') + ' 吗？')) return;
+    state.rows[city].splice(idx, 1);
+    renderAll();
+    markDirty();
+  }
+
+  function deleteDate(date) {
+    if (state.dates.length <= 1) { toast('至少需要保留一个日期列', 'err'); return; }
+    if (!confirm('确定删除日期列 ' + date + ' 吗？该列所有人的班次都会一起删除。')) return;
+    state.dates = state.dates.filter(d => d !== date);
+    CITIES.forEach(c => {
+      state.rows[c.name].forEach(row => { delete row.shifts[date]; });
+    });
+    renderAll();
+    markDirty();
+  }
+
+  function parseYmdToUtc(d) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '').trim());
+    if (!m) return null;
+    return Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  }
+  function formatUtcDate(ms) {
+    const dt = new Date(ms);
+    return dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '-' + String(dt.getUTCDate()).padStart(2, '0');
+  }
+  function addDate() {
+    const start = normalizeDateStr($('newDateInput').value);
+    const endRaw = normalizeDateStr($('newDateEndInput').value);
+    if (!start) { toast('请选择开始日期', 'err'); return; }
+    const end = endRaw || start;
+    if (end < start) { toast('结束日期不能早于开始日期', 'err'); return; }
+    const sMs = parseYmdToUtc(start), eMs = parseYmdToUtc(end);
+    if (sMs === null || eMs === null) { toast('日期格式错误', 'err'); return; }
+    const dayCount = Math.round((eMs - sMs) / 86400000) + 1;
+    if (dayCount > 366) { toast('一次最多添加 366 天', 'err'); return; }
+    const toAdd = [];
+    for (let ms = sMs; ms <= eMs; ms += 86400000) {
+      const ds = formatUtcDate(ms);
+      if (!state.dates.includes(ds)) toAdd.push(ds);
+    }
+    if (!toAdd.length) { toast('所选日期已全部存在', 'err'); return; }
+    toAdd.forEach(d => {
+      state.dates.push(d);
+      CITIES.forEach(c => {
+        state.rows[c.name].forEach(row => {
+          if (!(d in row.shifts)) row.shifts[d] = '';
+        });
+      });
+    });
+    state.dates.sort();
+    renderAll();
+    markDirty();
+    $('newDateInput').value = '';
+    $('newDateEndInput').value = '';
+    toast('已添加 ' + toAdd.length + ' 个日期列：' + toAdd[0] + (toAdd.length > 1 ? ' ~ ' + toAdd[toAdd.length - 1] : ''));
+  }
+
+  async function saveSchedule() {
+    const rowsFlat = [];
+    for (const c of CITIES) {
+      const nameSet = new Set();
+      for (const row of state.rows[c.name]) {
+        const name = String(row.name || '').trim();
+        if (!name) {
+          toast('存在未填写姓名的员工行，请填写姓名或删除该行', 'err');
+          return;
+        }
+        if (nameSet.has(name)) {
+          toast(c.name + ' 存在重名员工：' + name, 'err');
+          return;
+        }
+        nameSet.add(name);
+        rowsFlat.push({ city: c.name, name, shifts: row.shifts });
+      }
+    }
+    if (!state.dates.length) { toast('请至少保留一个日期列', 'err'); return; }
+    const btn = $('saveBtn');
+    btn.disabled = true;
+    btn.classList.add('loading');
+    try {
+      const res = await fetch('/api/schedule/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dates: state.dates, rows: rowsFlat, rest_no_dispatch: !!state.restNoDispatch, shift_rests: state.shiftRests }),
+      });
+      let data;
+      try { data = await res.json(); } catch (e) { throw new Error('服务器返回异常（HTTP ' + res.status + '）'); }
+      if (!res.ok || !data.ok) throw new Error(data.error || ('保存失败（HTTP ' + res.status + '）'));
+      markSaved('已保存 ' + new Date().toTimeString().slice(0, 8));
+      toast(data.message || '排班表已保存', 'ok');
+    } catch (e) {
+      toast('保存失败：' + e.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+    }
+  }
+
+  async function loadData(forceExcel) {
+    try {
+      const url = '/api/schedule/data' + (forceExcel ? '?source=excel&_t=' + Date.now() : '');
+      $('loadingBox').style.display = forceExcel ? 'block' : $('loadingBox').style.display;
+      if (forceExcel) $('loadingBox').textContent = '正在读取 Excel 排班表…';
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '读取排班表失败');
+      state.dates = Array.isArray(data.dates) ? data.dates.slice() : [];
+      state.rows = { '合肥': [], '阜阳': [], '上海': [] };
+      (data.rows || []).forEach(r => {
+        if (!state.rows[r.city]) state.rows[r.city] = [];
+        const shifts = {};
+        state.dates.forEach(d => { shifts[d] = (r.shifts && r.shifts[d]) || ''; });
+        state.rows[r.city].push({ name: r.name || '', shifts });
+      });
+      state.docName = data.doc_name || '';
+      state.docUrl = data.doc_url || '';
+      state.source = data.source || '';
+      state.restNoDispatch = data.rest_no_dispatch !== false;
+      if ($('restNoDispatch')) $('restNoDispatch').checked = state.restNoDispatch;
+      const sr = data.shift_rests || {};
+      state.shiftRests = {
+        '早班': Array.isArray(sr['早班']) ? sr['早班'].map(x => ({ start: x.start, end: x.end })) : [],
+        '白班': Array.isArray(sr['白班']) ? sr['白班'].map(x => ({ start: x.start, end: x.end })) : [],
+        '晚班': Array.isArray(sr['晚班']) ? sr['晚班'].map(x => ({ start: x.start, end: x.end })) : [],
+      };
+      $('docName').textContent = (state.docName || '当前在线表格') + (state.source ? ' · 数据来源：' + state.source : '');
+      $('loadingBox').style.display = 'none';
+      if (!state.dates.length) {
+        const today = new Date();
+        for (let i = 0; i < 14; i++) {
+          const d = new Date(today.getTime() + i * 86400000);
+          state.dates.push(d.toISOString().slice(0, 10));
+        }
+      }
+      const todayStr = new Date().toISOString().slice(0, 10);
+      $('newDateInput').min = todayStr;
+      renderAll();
+      renderShiftRests();
+      markSaved(forceExcel ? '已读取Excel排班表' : '已读取');
+      if (forceExcel) toast('已重新读取 Excel 排班表并刷新', 'ok');
+      return true;
+    } catch (e) {
+      $('loadingBox').style.display = 'block';
+      $('loadingBox').textContent = '读取排班表失败：' + e.message;
+      toast('读取排班表失败：' + e.message, 'err');
+      return false;
+    }
+  }
+
+  const SHIFT_REST_ORDER = ['早班', '白班', '晚班'];
+  const SHIFT_LEGEND_IDS = { '早班': 'legendEarly', '白班': 'legendBai', '晚班': 'legendLate' };
+  function restTextForShift(sh) {
+    return (state.shiftRests[sh] || []).map(r => r.start + '-' + r.end).join('、');
+  }
+  function renderShiftRests() {
+    const grid = $('shiftRestGrid');
+    if (grid) {
+      grid.innerHTML = '';
+      SHIFT_REST_ORDER.forEach(sh => {
+        const colorClass = sh === '早班' ? 'chip-early' : (sh === '白班' ? 'chip-bai' : 'chip-late');
+        let chips = '';
+        (state.shiftRests[sh] || []).forEach((r, ridx) => {
+          chips += '<span class="rest-chip">' + esc(r.start + '-' + r.end) +
+            '<button class="del-rest" data-shift="' + esc(sh) + '" data-ridx="' + ridx + '" title="删除该休息时间段">×</button></span>';
+        });
+        const item = document.createElement('div');
+        item.className = 'shift-rest-item';
+        item.dataset.shift = sh;
+        item.innerHTML = '<div class="sri-head"><span class="chip ' + colorClass + '">' + sh + '</span>' +
+          '<span class="time">' + (SHIFT_TIMES[sh] || '') + '</span></div>' +
+          '<div class="rest-chips">' + (chips || '<span style="font-size:11.5px;color:var(--muted)">暂无休息时间</span>') + '</div>' +
+          '<button class="add-rest add-shift-rest" data-shift="' + esc(sh) + '">＋ 添加休息时间</button>';
+        grid.appendChild(item);
+        const leg = $(SHIFT_LEGEND_IDS[sh]);
+        if (leg) {
+          const rt = restTextForShift(sh);
+          leg.textContent = sh + ' ' + (SHIFT_TIMES[sh] || '') + (rt ? '（休 ' + rt + '）' : '');
+        }
+      });
+    }
+  }
+  function openShiftRestModal(shift) {
+    state.restTarget = { shift };
+    $('restModalTitle').textContent = '添加' + shift + '休息时间段';
+    $('restStartInput').value = '12:00';
+    $('restEndInput').value = '13:00';
+    $('restModal').classList.add('show');
+    setTimeout(() => $('restStartInput').focus(), 30);
+  }
+  function closeRestModal() {
+    $('restModal').classList.remove('show');
+    state.restTarget = null;
+  }
+  function confirmAddShiftRest() {
+    if (!state.restTarget) return;
+    const shift = state.restTarget.shift;
+    const start = $('restStartInput').value;
+    const end = $('restEndInput').value;
+    if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) {
+      toast('请填写开始时间和结束时间', 'err');
+      return;
+    }
+    if (start >= end) {
+      toast('结束时间必须晚于开始时间', 'err');
+      return;
+    }
+    if (!Array.isArray(state.shiftRests[shift])) state.shiftRests[shift] = [];
+    if (state.shiftRests[shift].some(x => x.start === start && x.end === end)) {
+      toast('该休息时间段已存在', 'err');
+      return;
+    }
+    state.shiftRests[shift].push({ start, end });
+    state.shiftRests[shift].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    closeRestModal();
+    renderShiftRests();
+    markDirty();
+    toast('已添加 ' + shift + ' 休息时间段 ' + start + '-' + end);
+  }
+  if ($('restConfirmBtn')) {
+    $('restConfirmBtn').addEventListener('click', confirmAddShiftRest);
+    $('restCancelBtn').addEventListener('click', closeRestModal);
+    $('restModalClose').addEventListener('click', closeRestModal);
+    $('restModal').addEventListener('click', e => { if (e.target === $('restModal')) closeRestModal(); });
+    $('restNoDispatch').addEventListener('change', e => {
+      state.restNoDispatch = !!e.target.checked;
+      markDirty();
+    });
+    if ($('shiftRestGrid')) {
+      $('shiftRestGrid').addEventListener('click', e => {
+        const addBtn = e.target.closest('.add-shift-rest');
+        if (addBtn) { openShiftRestModal(addBtn.dataset.shift); return; }
+        const delBtn = e.target.closest('.del-rest');
+        if (delBtn) {
+          const sh = delBtn.dataset.shift;
+          const ridx = parseInt(delBtn.dataset.ridx, 10);
+          if (Array.isArray(state.shiftRests[sh]) && state.shiftRests[sh][ridx]) {
+            state.shiftRests[sh].splice(ridx, 1);
+            renderShiftRests();
+            markDirty();
+          }
+        }
+      });
+    }
+  }
+
+  // 事件委托
+  $('cities').addEventListener('click', e => {
+    const addBtn = e.target.closest('.add-person');
+    if (addBtn) { addPerson(addBtn.dataset.city); return; }
+    const delRow = e.target.closest('.del-row');
+    if (delRow) { deleteRow(delRow.dataset.city, parseInt(delRow.dataset.idx, 10)); return; }
+    const delDate = e.target.closest('.del-date');
+    if (delDate) { deleteDate(delDate.dataset.date); return; }
+    const shiftBtn = e.target.closest('.shift-btn');
+    if (shiftBtn) { openShiftMenu(shiftBtn.closest('.shift-picker')); return; }
+    const opt = e.target.closest('.shift-option');
+    if (opt) {
+      const picker = opt.closest('.shift-picker');
+      const val = opt.dataset.val || '';
+      picker.dataset.val = val;
+      picker.querySelector('.shift-label').textContent = val || '—';
+      picker.classList.remove('open');
+      const city = picker.dataset.city, idx = parseInt(picker.dataset.idx, 10), date = picker.dataset.date;
+      const row = state.rows[city] && state.rows[city][idx];
+      if (row) { row.shifts[date] = val; markDirty(); }
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.shift-picker')) closeShiftMenus();
+  });
+  document.addEventListener('scroll', () => closeShiftMenus(), true);
+  window.addEventListener('resize', () => closeShiftMenus());
+  $('cities').addEventListener('input', e => {
+    const inp = e.target.closest('.name-input');
+    if (!inp) return;
+    const city = inp.dataset.city, idx = parseInt(inp.dataset.idx, 10);
+    const row = state.rows[city] && state.rows[city][idx];
+    if (row) { row.name = inp.value; markDirty(); }
+  });
+  $('addDateBtn').addEventListener('click', addDate);
+  if ($('newDateInput') && $('newDateEndInput')) {
+    $('newDateInput').addEventListener('change', () => {
+      const v = normalizeDateStr($('newDateInput').value);
+      if (v) $('newDateEndInput').min = v;
+    });
+  }
+  if ($('reloadExcelBtn')) {
+    $('reloadExcelBtn').addEventListener('click', async () => {
+      if (state.dirty && !confirm('当前有未保存修改，重新读取 Excel 排班表会覆盖页面上的修改，确定继续吗？')) return;
+      const btn = $('reloadExcelBtn');
+      btn.disabled = true;
+      await loadData(true);
+      btn.disabled = false;
+    });
+  }
+  $('saveBtn').addEventListener('click', saveSchedule);
+  window.addEventListener('beforeunload', e => {
+    if (state.dirty) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  loadData(false);
+})();
+</script>
+</body>
+</html>

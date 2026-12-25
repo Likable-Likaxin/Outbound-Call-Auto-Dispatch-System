@@ -13,17 +13,39 @@
     }
   ],
   "main_sheet": "总表",
-  "sub_sheets": ["FY", "HF", "SH"],
-  "ratio": { "FY": 1, "HF": 1, "SH": 1 },
+  "sub_sheets": [
+    "FY",
+    "HF",
+    "SH"
+  ],
+  "ratio": {
+    "FY": 1,
+    "HF": 1,
+    "SH": 1
+  },
   "number_mode": "block",
+  "allocation_mode": "price",
   "number_pad": 4,
   "unaddressed_mode": "number",
   "rules": {
-    "FY": ["FY", "阜阳"],
-    "HF": ["HF", "合肥"],
-    "SH": ["SH", "上海"]
+    "FY": [
+      "FY",
+      "阜阳"
+    ],
+    "HF": [
+      "HF",
+      "合肥"
+    ],
+    "SH": [
+      "SH",
+      "上海"
+    ]
   },
-  "staff": { "FY": [], "HF": [], "SH": [] },
+  "staff": {
+    "FY": [],
+    "HF": [],
+    "SH": []
+  },
   "addr_header": "地址",
   "num_header": "编号",
   "name_header": "姓名",

@@ -56,7 +56,16 @@ DEFAULT_CONFIG = {
     'documents': [],
     'active_file_id': '',
     'default_file_id': 'clrDaYZDI8ck',
+    'allocation_mode': 'price',     # 新订单分配模式：order=按序号, time=按下单时间(最近->最远), price=按金额(高->低)
     'unaddressed_mode': 'number',   # 未填地址行的处理：number=按编号前缀(无编号则按比例)、ratio=全部按比例、skip=不分配
+    'response_limit_hours': 1.5,    # 响应速度：超过多少小时记为慢呼（默认 1.5 小时）
+    'rest_no_dispatch': True,       # 休息时间段默认不下发名单
+    'staff_sync_minutes': 30,       # 每半小时自动按排班表同步分员工名单
+    'shift_rests': {                # 各班次对应的休息时间段（默认不设置，可自定义添加）
+        '早班': [],
+        '白班': [],
+        '晚班': [],
+    },
     'port': 8083,
 }
 
@@ -733,6 +742,34 @@ def sort_upload_rows_by_price(up_header, up_rows):
     return [row for _, row in indexed], True
 
 
+def sort_upload_rows_by_time_desc(up_header, up_rows):
+    """把上传数据按【下单时间】从最近到最远（降序）排序；无时间或无法解析的排在最后。"""
+    time_idx = None
+    for i, h in enumerate(up_header):
+        nh = norm_text(h)
+        if nh == '下单时间' or '下单时间' in nh:
+            time_idx = i
+            break
+    if time_idx is None:
+        return list(up_rows), False
+
+    def key(item):
+        idx, row = item
+        val = row[time_idx] if time_idx < len(row) else ''
+        norm = normalize_datetime_text(val)
+        if norm:
+            try:
+                dt = datetime.strptime(norm, '%Y/%m/%d %H:%M:%S')
+                return (0, -dt.timestamp(), idx)
+            except ValueError:
+                pass
+        return (1, 0.0, idx)
+
+    indexed = list(enumerate(up_rows))
+    indexed.sort(key=key)
+    return [row for _, row in indexed], True
+
+
 def op_preview_upload(client, cfg, filename, file_bytes):
     if not filename:
         raise ValueError('缺少文件名')
@@ -827,8 +864,16 @@ def op_append_upload(client, cfg, token, addr_src_idx=None, dedupe=True):
             f'订单状态非「待使用」{filter_stats["skipped_status"]} 行，'
             f'售后标识含退款 {filter_stats["skipped_refund"]} 行'
         )
-    # 写入总表前先按【单价】从高到低排序，保证分比例时高单价在前（优先分到 HF）
-    up_rows, has_price_col = sort_upload_rows_by_price(up_header, up_rows)
+    # 写入总表前按当前分配模式排序，保证后续按比例分段时顺序正确
+    alloc_mode = cfg.get('allocation_mode') if cfg.get('allocation_mode') in ('order', 'time', 'price') else 'price'
+    if alloc_mode == 'order':
+        upload_sorted_note = '按原行顺序写入（按序号分配）'
+    elif alloc_mode == 'time':
+        up_rows, has_time_col = sort_upload_rows_by_time_desc(up_header, up_rows)
+        upload_sorted_note = '已按【下单时间】从最近到最远排序写入' if has_time_col else '未找到【下单时间】列，按原顺序写入'
+    else:
+        up_rows, has_price_col = sort_upload_rows_by_price(up_header, up_rows)
+        upload_sorted_note = '已按【单价/金额】从高到低排序写入' if has_price_col else '未找到【单价/金额】列，按原顺序写入'
 
     info = ensure_columns(client, cfg)
     header = dict(info['header'])
@@ -957,7 +1002,7 @@ def op_append_upload(client, cfg, token, addr_src_idx=None, dedupe=True):
         write_ops(client, main['sheetId'], ops)
 
     new_cols = [name for _, name in new_headers]
-    sort_note = '；已按【单价/金额】从高到低排序写入' if has_price_col else '；未找到【单价/金额】列，按原顺序写入'
+    sort_note = '；' + upload_sorted_note
     msg = f'已追加 {added} 行到「{main_name}」'
     if filter_stats.get('status_col_found'):
         msg += (f'（上传共 {filter_stats["total"]} 行，仅保留订单状态=待使用且售后退款除外：'
@@ -1051,8 +1096,37 @@ def sort_rows_by_unit_price(row_list, rows, price_col):
     return sorted(row_list, key=key)
 
 
+def find_time_col(header):
+    for c in sorted(header):
+        if norm_text(header[c]) == '下单时间':
+            return c
+    for c in sorted(header):
+        if '下单时间' in norm_text(header[c]):
+            return c
+    return None
+
+
+def sort_rows_by_alloc_mode(row_list, rows, alloc_mode, price_col=None, time_col=None):
+    """按分配模式排序：order=保持行顺序；time=下单时间最近->最远；price=金额高->低。"""
+    if alloc_mode == 'time' and time_col is not None:
+        def key(r):
+            val = rows.get(r, {}).get(time_col, '')
+            norm = normalize_datetime_text(val)
+            if norm:
+                try:
+                    dt = datetime.strptime(norm, '%Y/%m/%d %H:%M:%S')
+                    return (0, -dt.timestamp(), r)
+                except ValueError:
+                    pass
+            return (1, 0.0, r)
+        return sorted(row_list, key=key)
+    if alloc_mode == 'price' and price_col is not None:
+        return sort_rows_by_unit_price(row_list, rows, price_col)
+    return list(row_list)
+
+
 def assign_groups_by_price(total, ratio):
-    """按【单价】从高到低分配：单价高的给 HF，其次给 FY，单价低的给 SH。"""
+    """按比例分段依次分配：第一段 HF，第二段 FY，最后一段 SH。"""
     counts, _ = compute_counts(total, ratio)
     seq = []
     for g in ('HF', 'FY', 'SH'):
@@ -1070,6 +1144,7 @@ def op_fill_numbers(client, cfg, ratio, mode):
     if mode not in ('block', 'round'):
         mode = 'block'
 
+    alloc_mode = cfg.get('allocation_mode') if cfg.get('allocation_mode') in ('order', 'time', 'price') else 'price'
     info = ensure_columns(client, cfg)
     header = info['header']
     num_col = info['num_col']
@@ -1081,13 +1156,24 @@ def op_fill_numbers(client, cfg, ratio, mode):
             order_col = c
             break
     price_col = find_price_col(header)
+    time_col = find_time_col(header)
 
     num_map = read_col_map_until_empty(client, main['sheetId'], num_col)
     addr_map = read_col_map_until_empty(client, main['sheetId'], addr_col) if addr_col is not None else {}
     price_map = read_col_map_until_empty(client, main['sheetId'], price_col) if price_col is not None else {}
+    time_map = {}
+    if alloc_mode == 'time' and time_col is not None:
+        try:
+            raw_t = read_raw_col_until_empty(client, main['sheetId'], time_col)
+            for rr, cc in raw_t.items():
+                dtv = raw_cell_to_datetime(cc)
+                if dtv is not None:
+                    time_map[rr] = dtv.strftime('%Y/%m/%d %H:%M:%S')
+        except Exception:
+            time_map = read_col_map_until_empty(client, main['sheetId'], time_col)
     order_map = read_col_map_until_empty(client, main['sheetId'], order_col) if order_col is not None else {}
 
-    data_rows = sorted(set(order_map.keys()) | set(addr_map.keys()) | set(price_map.keys()))
+    data_rows = sorted(set(order_map.keys()) | set(addr_map.keys()) | set(price_map.keys()) | set(time_map.keys()))
     if not data_rows:
         raise ValueError('总表当前为空（没有数据行）：请先在上方「上传 Excel，追加到总表」选择文件并点击「追加到总表」，再执行分表')
 
@@ -1121,8 +1207,13 @@ def op_fill_numbers(client, cfg, ratio, mode):
                 'no_addr_rows': 0, 'existing_coded': existing_coded,
                 'samples': {}, 'preview': [], 'message': msg}
 
-    mini_rows = {r: {price_col: price_map.get(r, '')} for r in blank_rows} if price_col is not None else {}
-    sorted_blank = sort_rows_by_unit_price(blank_rows, mini_rows, price_col)
+    if alloc_mode == 'time':
+        mini_rows = {r: {time_col: time_map.get(r, '')} for r in blank_rows} if time_col is not None else {}
+    elif alloc_mode == 'price':
+        mini_rows = {r: {price_col: price_map.get(r, '')} for r in blank_rows} if price_col is not None else {}
+    else:
+        mini_rows = {}
+    sorted_blank = sort_rows_by_alloc_mode(blank_rows, mini_rows, alloc_mode, price_col, time_col)
     seq, counts = assign_groups_by_price(total, ratio)
     pad = max(int(cfg.get('number_pad', 4) or 4), 4)
     for g in ('FY', 'HF', 'SH'):
@@ -1145,8 +1236,14 @@ def op_fill_numbers(client, cfg, ratio, mode):
     if ops:
         write_ops(client, main['sheetId'], ops)
     col_letter_str = col_letter(num_col)
-    rule_note = ('按【单价/金额】从高到低分配（金额高→HF，其次→FY，金额低→SH）'
-                 if price_col is not None else '未找到【单价/金额】列，按行顺序分配（HF→FY→SH）')
+    if alloc_mode == 'time':
+        rule_note = ('按【下单时间】从最近到最远分配（HF→FY→SH）'
+                     if time_col is not None else '未找到【下单时间】列，按原行顺序分配（HF→FY→SH）')
+    elif alloc_mode == 'order':
+        rule_note = '按序号（原行顺序）分配（HF→FY→SH）'
+    else:
+        rule_note = ('按【单价/金额】从高到低分配（HF→FY→SH）'
+                     if price_col is not None else '未找到【单价/金额】列，按原行顺序分配（HF→FY→SH）')
     msg = (f'本次为 {total} 行新增编号（已有编号 {existing_coded} 行保持不变；'
            f'HF {counts["HF"]} / FY {counts["FY"]} / SH {counts["SH"]}，{rule_note}）；执行分表时再按最终城市名单分配员工姓名')
     log_line(msg)
@@ -1305,6 +1402,9 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
     num_map = read_col_map_until_empty(client, main['sheetId'], num_col)
     price_col = find_price_col(header)
     price_map = read_col_map_until_empty(client, main['sheetId'], price_col) if price_col is not None else {}
+    alloc_mode = cfg.get('allocation_mode') if cfg.get('allocation_mode') in ('order', 'time', 'price') else 'price'
+    time_col = find_time_col(header)
+    time_map = read_col_map_until_empty(client, main['sheetId'], time_col) if (alloc_mode == 'time' and time_col is not None) else {}
     row_indices = sorted(set(order_map.keys()) | set(addr_map.keys()))
     rows = {}
     for r in row_indices:
@@ -1317,6 +1417,8 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
             row[num_col] = num_map[r]
         if price_col is not None and r in price_map:
             row[price_col] = price_map[r]
+        if time_col is not None and r in time_map:
+            row[time_col] = time_map[r]
         rows[r] = row
     r_end = max(row_indices) if row_indices else 0
     ex_main_cols = {x for x in (addr_col, num_col, name_col) if x is not None}
@@ -1383,7 +1485,7 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
                 seq_blank, _ = assign_groups_by_price(len(pending_ratio), ratio_cfg)
             except ValueError:
                 seq_blank = ['FY'] * len(pending_ratio)
-            pending_sorted = sort_rows_by_unit_price(pending_ratio, rows, price_col)
+            pending_sorted = sort_rows_by_alloc_mode(pending_ratio, rows, alloc_mode, price_col, time_col)
             for r, g in zip(pending_sorted, seq_blank):
                 groups[g].append(r)
             by_ratio = len(pending_ratio)
@@ -1440,15 +1542,50 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
                                     'colFrom': addr_col, 'colTo': addr_col, 'formula': cell_formula(label)})
 
     # 新名单员工分配：每批新名单在本组所有员工中轮流平均分配（人数差不超过 1）
+    # 若启用「休息时间不下发名单」：按今天的班次 + 对应班次的休息时间段判断，休息中/今日休息的员工跳过
+    rest_skipped = []
+    available_by_group = {}
+    now_dt = datetime.now()
+    now_t = now_dt.time()
+    today_str = now_dt.strftime('%Y-%m-%d')
+    if bool(cfg.get('rest_no_dispatch', True)):
+        try:
+            today_shifts = load_employee_shifts_for_date(client, cfg, today_str)
+        except Exception:
+            today_shifts = {}
+        shift_rests = get_shift_rests_cfg(cfg)
+        for g in ('FY', 'HF', 'SH'):
+            city = STAFF_KEY_CITY.get(g, g)
+            city_shifts = today_shifts.get(city, {})
+            avail = []
+            for n in staff[g]:
+                sh = str(city_shifts.get(n, '') or '').strip()
+                skip = False
+                if sh == '休息':
+                    skip = True
+                elif sh in ('早班', '白班', '晚班'):
+                    if is_in_rest_ranges(now_t, shift_rests.get(sh) or []):
+                        skip = True
+                if skip:
+                    rest_skipped.append(f'{city}-{n}' + (f'（{sh}）' if sh else ''))
+                else:
+                    avail.append(n)
+            available_by_group[g] = avail
+    else:
+        for g in ('FY', 'HF', 'SH'):
+            available_by_group[g] = list(staff[g])
+
     staff_map = {}
     staff_counts = {'FY': {}, 'HF': {}, 'SH': {}}
     for g in ('FY', 'HF', 'SH'):
         names = staff[g]
         new_counts = {n: 0 for n in names}
-        for j, r in enumerate(groups[g]):
-            nm = names[j % len(names)]
-            staff_map[r] = nm
-            new_counts[nm] += 1
+        avail = available_by_group.get(g) or []
+        if avail:
+            for j, r in enumerate(groups[g]):
+                nm = avail[j % len(avail)]
+                staff_map[r] = nm
+                new_counts[nm] += 1
         staff_counts[g] = new_counts
     staff_text = '；'.join(
         f'{g}: ' + '、'.join(f'{n} {c} 行' for n, c in staff_counts[g].items() if c > 0)
@@ -1478,6 +1615,7 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
         'conflicts': conflicts,
         'unmatched_samples': unmatched_samples,
         'staff_counts': staff_counts,
+        'rest_skipped': rest_skipped,
         'addr_header': header.get(addr_col) or cfg.get('addr_header') or '地址',
         'addr_col_letter': col_letter(addr_col),
     }
@@ -1573,8 +1711,11 @@ def op_split(client, cfg, rules, dry_run=False, unaddressed_mode=None, staff=Non
             write_ops(client, sub_meta['sheetId'], ops)
         written[name] = len(new_rows)
 
+    rest_note = ''
+    if rest_skipped:
+        rest_note = f'；休息时间跳过员工（不下发名单）：{"、".join(rest_skipped)}'
     msg = (f'分表完成（只追加新名单，不覆盖已有名单）：本次新增 FY {written.get("FY", 0)} 行 / HF {written.get("HF", 0)} 行 / '
-           f'SH {written.get("SH", 0)} 行（{detail}{dedupe_note}{addr_note}）；已有名单 {existing_skipped} 行保留不动；地址未匹配 {actual_unmatched} 行')
+           f'SH {written.get("SH", 0)} 行（{detail}{dedupe_note}{addr_note}）；已有名单 {existing_skipped} 行保留不动；地址未匹配 {actual_unmatched} 行{rest_note}')
     log_line(msg + (f'；员工分配：{staff_text}' if staff_text else ''))
     return {'ok': True, 'stats': stats, 'written': written, 'staff_counts': staff_counts,
             'existing_skipped': existing_skipped, 'message': msg}
@@ -1668,11 +1809,18 @@ NORM_DT_RE = re.compile(
 NORM_DATE_RE = re.compile(
     r'^\s*(\d{4})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?\s*$'
 )
+NORM_DT_SEARCH_RE = re.compile(
+    r'(\d{4})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?\s*(?:[T\s]+)?'
+    r'(\d{1,2})\s*[:：]\s*(\d{1,2})(?:\s*[:：]\s*(\d{1,2}))?(?:\.\d+)?'
+)
+NORM_DATE_SEARCH_RE = re.compile(
+    r'(\d{4})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*日?'
+)
 
 
 def normalize_datetime_text(v):
     """把各种日期时间写法统一成 'YYYY/MM/DD HH:MM:SS'；无法识别为日期的内容返回 None（保持原样）。"""
-    s = str(v if v is not None else '').strip()
+    s = str(v if v is not None else '').strip().lstrip("'").strip()
     if not s:
         return None
     m = NORM_DT_RE.match(s)
@@ -1681,10 +1829,21 @@ def normalize_datetime_text(v):
         se = se or '0'
     else:
         m = NORM_DATE_RE.match(s)
-        if not m:
-            return None
-        y, mo, d = m.groups()
-        h = mi = se = '0'
+        if m:
+            y, mo, d = m.groups()
+            h = mi = se = '0'
+        else:
+            # 容忍日期时间前后有多余字符（如 '2026-12-23 13:06:41w'、'2026/12/19 15:25:14 已呼'）
+            m = NORM_DT_SEARCH_RE.search(s)
+            if m:
+                y, mo, d, h, mi, se = m.groups()
+                se = se or '0'
+            else:
+                m = NORM_DATE_SEARCH_RE.search(s)
+                if not m:
+                    return None
+                y, mo, d = m.groups()
+                h = mi = se = '0'
     try:
         yi, moi, di, hi, mii, sei = int(y), int(mo), int(d), int(h), int(mi), int(se)
     except ValueError:
@@ -1846,6 +2005,656 @@ def op_normalize_dates(client, cfg):
     log_line(msg)
     return {'ok': True, 'changed': total_changed, 'formatted': total_formatted,
             'canonical': total_canonical, 'skipped': total_skipped,
+            'details': stats, 'message': msg}
+
+
+RESPONSE_LIMIT = timedelta(minutes=90)
+
+
+def raw_cell_to_datetime(cell):
+    """从 getRangeData 原始 cell 提取 datetime（兼容真实日期值、文本日期）。"""
+    ut = cell.get('understandableType') or {}
+    typ = ut.get('type')
+    val = ut.get('value')
+    if val is None:
+        val = cell.get('cellText') or ''
+    numfmt = str(cell.get('numFormat') or '').strip()
+    orig = str(cell.get('originalCellValue') or '').strip()
+    cell_text = str(cell.get('cellText') or '').strip()
+    is_dt = (typ == 'datetime')
+    if not is_dt and re.fullmatch(r'\d+(?:\.\d+)?', orig) and re.search(r'[yd]', numfmt, re.IGNORECASE):
+        is_dt = True
+    if is_dt:
+        dt = excel_serial_to_datetime(orig)
+        if dt is not None:
+            return dt
+    src = str(val).strip() if val is not None else cell_text
+    norm = normalize_datetime_text(src)
+    if norm is None:
+        norm = normalize_datetime_text(cell_text)
+    if norm is None:
+        return None
+    try:
+        return datetime.strptime(norm, '%Y/%m/%d %H:%M:%S')
+    except ValueError:
+        return None
+
+
+SCHEDULE_CITIES = ['合肥', '阜阳', '上海']
+SCHEDULE_SHIFTS = ['白班', '早班', '晚班', '休息']
+CITY_STAFF_KEYS = {'合肥': 'HF', '阜阳': 'FY', '上海': 'SH'}
+STAFF_KEY_CITY = {v: k for k, v in CITY_STAFF_KEYS.items()}  # HF->合肥, FY->阜阳, SH->上海
+
+
+def parse_date_label(v):
+    s = str(v if v is not None else '').strip().lstrip("'").strip()
+    if not s:
+        return None
+    norm = normalize_datetime_text(s)
+    if norm:
+        return norm[:10].replace('/', '-')
+    m = re.match(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$', s)
+    if m:
+        return f'{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}'
+    return None
+
+
+def normalize_shift_value(v):
+    s = str(v if v is not None else '').strip()
+    if not s or s == '-':
+        return ''
+    if s in SCHEDULE_SHIFTS:
+        return s
+    if '休' in s:
+        return '休息'
+    if s.upper() == 'AA' or '白' in s:
+        return '白班'
+    if '早' in s:
+        return '早班'
+    if '晚' in s:
+        return '晚班'
+    return ''
+
+
+def parse_hm_minutes(v):
+    m = re.match(r'^(\d{1,2}):(\d{2})$', str(v or '').strip())
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    if 0 <= h <= 23 and 0 <= mi <= 59:
+        return h * 60 + mi
+    return None
+
+
+def parse_rest_ranges(v):
+    s = str(v if v is not None else '').strip()
+    if not s or s == '-':
+        return []
+    out = []
+    for part in re.split(r'[,，、;；\s]+', s):
+        m = re.match(r'^(\d{1,2}:\d{2})\s*[-~—–至]\s*(\d{1,2}:\d{2})$', part.strip())
+        if not m:
+            continue
+        a = parse_hm_minutes(m.group(1))
+        b = parse_hm_minutes(m.group(2))
+        if a is None or b is None or a >= b:
+            continue
+        item = {'start': f'{a // 60:02d}:{a % 60:02d}', 'end': f'{b // 60:02d}:{b % 60:02d}'}
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def normalize_rest_ranges_input(rests):
+    out = []
+    for r in rests or []:
+        if not isinstance(r, dict):
+            raise ValueError('休息时间段格式错误')
+        a = parse_hm_minutes(r.get('start'))
+        b = parse_hm_minutes(r.get('end'))
+        if a is None or b is None:
+            raise ValueError('休息时间段格式错误，应为 HH:MM')
+        if a >= b:
+            raise ValueError('休息时间段的结束时间必须晚于开始时间')
+        item = {'start': f'{a // 60:02d}:{a % 60:02d}', 'end': f'{b // 60:02d}:{b % 60:02d}'}
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def normalize_shift_rests_input(data):
+    out = {}
+    for sh in ('早班', '白班', '晚班'):
+        vals = data.get(sh) if isinstance(data, dict) else None
+        out[sh] = normalize_rest_ranges_input(vals or [])
+    return out
+
+
+def get_shift_rests_cfg(cfg):
+    raw = cfg.get('shift_rests') if isinstance(cfg.get('shift_rests'), dict) else None
+    if raw is None:
+        raw = {'早班': [], '白班': [], '晚班': []}
+    try:
+        return normalize_shift_rests_input(raw)
+    except Exception:
+        return {'早班': [], '白班': [], '晚班': []}
+
+
+def format_rest_ranges(rests):
+    parts = []
+    for r in rests or []:
+        if isinstance(r, dict):
+            a = parse_hm_minutes(r.get('start'))
+            b = parse_hm_minutes(r.get('end'))
+            if a is not None and b is not None and a < b:
+                item = f'{a // 60:02d}:{a % 60:02d}-{b // 60:02d}:{b % 60:02d}'
+                if item not in parts:
+                    parts.append(item)
+    return '、'.join(parts)
+
+
+def is_in_rest_ranges(now_t, rests):
+    now_min = now_t.hour * 60 + now_t.minute
+    for r in rests or []:
+        a = parse_hm_minutes(r.get('start'))
+        b = parse_hm_minutes(r.get('end'))
+        if a is not None and b is not None and a <= now_min < b:
+            return True
+    return False
+
+
+def load_employee_rests(client, cfg):
+    """读取员工休息时间段：优先「排班表」，否则「出勤」；返回 {城市: {姓名: [{start,end}]}}。"""
+    sheets = get_sheets(client)
+
+    def scan(sheet_name, rest_keywords):
+        meta = meta_by_name(sheets, sheet_name)
+        if not meta or meta.get('isEmpty'):
+            return {}
+        hdr = read_header(client, meta)
+        rest_c = None
+        max_col = max(hdr.keys()) if hdr else 2
+        for c in sorted(hdr):
+            h = norm_text(hdr[c])
+            if rest_c is None and any(k in h for k in rest_keywords):
+                rest_c = c
+        if rest_c is None:
+            return {}
+        cells = read_block_until_empty(client, meta['sheetId'], 0, max_col, step=500)
+        grid = to_grid_rows(cells)
+        out = {}
+        current_city = '合肥'
+        for r in sorted(grid):
+            if r < 1:
+                continue
+            row = grid[r]
+            if sheet_name == '出勤':
+                city_raw = str(row.get(0, '')).strip()
+                if city_raw in SCHEDULE_CITIES:
+                    current_city = city_raw
+                city = current_city
+            else:
+                city = str(row.get(0, '')).strip()
+                if city not in SCHEDULE_CITIES:
+                    city = current_city
+                else:
+                    current_city = city
+            name = str(row.get(1, '')).strip()
+            if not name or name == '汇总':
+                continue
+            rests = parse_rest_ranges(row.get(rest_c, ''))
+            if rests:
+                d = out.setdefault(city, {})
+                cur = d.get(name) or []
+                for x in rests:
+                    if x not in cur:
+                        cur.append(x)
+                d[name] = cur
+        return out
+
+    data = scan('排班表', ['休息时间'])
+    if not data:
+        data = scan('出勤', ['休息段', '休息时间'])
+    return data
+
+
+def load_employee_shifts_for_date(client, cfg, target_date):
+    """读取指定日期每位员工的班次：返回 {城市: {姓名: 班次}}。"""
+    try:
+        data = op_get_schedule_data(client, cfg, force_excel=False)
+    except Exception:
+        return {}
+    out = {}
+    for row in data.get('rows', []):
+        city = row.get('city')
+        name = row.get('name')
+        if city and name:
+            out.setdefault(city, {})[name] = (row.get('shifts') or {}).get(target_date, '')
+    return out
+
+
+def op_get_schedule_data(client, cfg, force_excel=False):
+    """读取网页版排班表：优先读「排班表」工作表；不存在/为空时从「出勤」初始化，并合并配置员工与休息时间段。
+    force_excel=True 时强制从在线文档的「出勤」工作表（Excel 排班表）读取。"""
+    sheets = get_sheets(client)
+    if force_excel and not meta_by_name(sheets, '出勤'):
+        raise ValueError('在线文档没有「出勤」工作表，无法读取 Excel 排班表')
+    rows_out = []
+    dates = []
+    source = '排班表'
+    meta = None if force_excel else meta_by_name(sheets, '排班表')
+    if meta and not meta.get('isEmpty'):
+        hdr = read_header(client, meta)
+        date_cols = []
+        rest_col = None
+        max_col = max(hdr.keys()) if hdr else 1
+        for c in sorted(hdr):
+            h = norm_text(hdr[c])
+            if rest_col is None and '休息时间' in h:
+                rest_col = c
+                continue
+            if c < 2:
+                continue
+            d = parse_date_label(hdr[c])
+            if d:
+                date_cols.append((c, d))
+        if date_cols:
+            max_col = max([max_col] + [c for c, _ in date_cols])
+            cells = read_block_until_empty(client, meta['sheetId'], 0, max_col, step=500)
+            grid_rows = to_grid_rows(cells)
+            for r in sorted(grid_rows):
+                if r < 1:
+                    continue
+                row = grid_rows[r]
+                name = str(row.get(1, '')).strip()
+                if not name or name == '汇总':
+                    continue
+                city = str(row.get(0, '')).strip()
+                if city not in SCHEDULE_CITIES:
+                    city = '合肥'
+                shifts_map = {}
+                for c, d in date_cols:
+                    shifts_map[d] = normalize_shift_value(row.get(c, ''))
+                rests = parse_rest_ranges(row.get(rest_col, '')) if rest_col is not None else []
+                rows_out.append({'city': city, 'name': name, 'shifts': shifts_map, 'rests': rests})
+            dates = [d for _, d in date_cols]
+            source = '排班表'
+
+    if not rows_out:
+        old = meta_by_name(sheets, '出勤')
+        if old and not old.get('isEmpty'):
+            hdr = read_header(client, old)
+            date_cols = []
+            rest_col = None
+            max_col = max(hdr.keys()) if hdr else 1
+            for c in sorted(hdr):
+                h = norm_text(hdr[c])
+                if rest_col is None and ('休息段' in h or '休息时间' in h):
+                    rest_col = c
+                    continue
+                if c < 2:
+                    continue
+                d = parse_date_label(hdr[c])
+                if d:
+                    date_cols.append((c, d))
+            if date_cols:
+                max_col = max([max_col] + [c for c, _ in date_cols])
+                cells = read_block_until_empty(client, old['sheetId'], 0, max_col, step=500)
+                grid_rows = to_grid_rows(cells)
+                current_city = '合肥'
+                by_name = {}
+                for r in sorted(grid_rows):
+                    if r < 1:
+                        continue
+                    row = grid_rows[r]
+                    city_raw = str(row.get(0, '')).strip()
+                    if city_raw in SCHEDULE_CITIES:
+                        current_city = city_raw
+                    name = str(row.get(1, '')).strip()
+                    if not name or name == '汇总':
+                        continue
+                    key = (current_city, name)
+                    rec = by_name.get(key)
+                    if rec is None:
+                        rec = {'city': current_city, 'name': name, 'shifts': {}, 'rests': []}
+                        by_name[key] = rec
+                    for c, d in date_cols:
+                        val = normalize_shift_value(row.get(c, ''))
+                        if val or d not in rec['shifts']:
+                            rec['shifts'][d] = val
+                    if rest_col is not None:
+                        for x in parse_rest_ranges(row.get(rest_col, '')):
+                            if x not in rec['rests']:
+                                rec['rests'].append(x)
+                rows_out = list(by_name.values())
+                dates = [d for _, d in date_cols]
+                source = '出勤（Excel排班表）' if force_excel else '出勤（初始化）'
+
+    dates = sorted(set(dates))
+    if not dates:
+        today = date.today()
+        dates = [(today + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(14)]
+
+    existing = {(r['city'], r['name']) for r in rows_out}
+    staff = cfg.get('staff') or {}
+    for city in SCHEDULE_CITIES:
+        key = CITY_STAFF_KEYS[city]
+        for name in staff.get(key) or []:
+            nm = str(name).strip()
+            if nm and (city, nm) not in existing:
+                rows_out.append({'city': city, 'name': nm, 'shifts': {d: '' for d in dates}, 'rests': []})
+                existing.add((city, nm))
+    for r in rows_out:
+        r['shifts'] = {d: normalize_shift_value(r['shifts'].get(d, '')) for d in dates}
+        r['rests'] = r.get('rests') or []
+    city_order = {c: i for i, c in enumerate(SCHEDULE_CITIES)}
+    rows_out.sort(key=lambda r: city_order.get(r['city'], 9))
+    return {
+        'ok': True, 'source': source, 'doc_name': cfg.get('doc_name', ''),
+        'doc_url': cfg.get('doc_url', ''), 'cities': SCHEDULE_CITIES,
+        'shifts': SCHEDULE_SHIFTS, 'dates': dates, 'rows': rows_out,
+        'rest_no_dispatch': bool(cfg.get('rest_no_dispatch', True)),
+        'shift_rests': get_shift_rests_cfg(cfg),
+    }
+
+
+def op_save_schedule(client, cfg, payload):
+    """保存网页版排班表（含每位员工休息时间段）到在线文档的「排班表」工作表。"""
+    raw_dates = payload.get('dates') or []
+    dates = []
+    seen = set()
+    for d in raw_dates:
+        ds = parse_date_label(d)
+        if ds and ds not in seen:
+            dates.append(ds)
+            seen.add(ds)
+    if not dates:
+        raise ValueError('排班表至少需要保留一个日期列')
+    dates.sort()
+    valid_shifts = set(SCHEDULE_SHIFTS)
+    rows_in = payload.get('rows') or []
+    clean_rows = []
+    seen_names = set()
+    for item in rows_in:
+        if not isinstance(item, dict):
+            continue
+        city = str(item.get('city') or '').strip()
+        if city not in SCHEDULE_CITIES:
+            continue
+        name = str(item.get('name') or '').strip()
+        if not name:
+            raise ValueError('存在未填写姓名的员工行，请填写姓名或删除该行')
+        if (city, name) in seen_names:
+            raise ValueError(f'{city} 存在重名员工：{name}')
+        seen_names.add((city, name))
+        shifts_in = item.get('shifts') or {}
+        shifts_map = {}
+        for d in dates:
+            v = str(shifts_in.get(d, '') or '').strip()
+            if v and v not in valid_shifts:
+                raise ValueError(f'存在无效班次：{v}（仅支持 白班/早班/晚班/休息）')
+            shifts_map[d] = v
+        clean_rows.append({'city': city, 'name': name, 'shifts': shifts_map})
+    city_order = {c: i for i, c in enumerate(SCHEDULE_CITIES)}
+    clean_rows.sort(key=lambda r: city_order[r['city']])
+
+    sheets = get_sheets(client)
+    meta = meta_by_name(sheets, '排班表')
+    if not meta:
+        client.core('http.et.addSheet', {'end': True, 'type': 'xlWorksheet',
+                                         'defColWidth': 1335, 'count': 1, 'name': '排班表'})
+        sheets = get_sheets(client)
+        meta = meta_by_name(sheets, '排班表')
+    else:
+        hdr = read_header(client, meta)
+        maxc = max(list(hdr.keys()) + [len(dates) + 2])
+        old_cells = read_block_until_empty(client, meta['sheetId'], 0, maxc, step=500)
+        old_rows = to_grid_rows(old_cells)
+        maxr = max(old_rows) if old_rows else 0
+        if maxr > 0:
+            rng = f'A1:{col_letter(maxc + 5)}{maxr + 20}'
+            js = (f"let sh = Sheets.Item({json.dumps('排班表', ensure_ascii=False)});"
+                  f"sh.Range({json.dumps(rng)}).ClearContents(); return 'ok';")
+            client.script(js)
+
+    header_vals = ['城市', '姓名'] + dates
+    ops = []
+    for c, v in enumerate(header_vals):
+        ops.append({'opType': 'formula', 'rowFrom': 0, 'rowTo': 0,
+                    'colFrom': c, 'colTo': c, 'formula': cell_formula(v)})
+    for ri, row in enumerate(clean_rows, 1):
+        ops.append({'opType': 'formula', 'rowFrom': ri, 'rowTo': ri,
+                    'colFrom': 0, 'colTo': 0, 'formula': cell_formula(row['city'])})
+        ops.append({'opType': 'formula', 'rowFrom': ri, 'rowTo': ri,
+                    'colFrom': 1, 'colTo': 1, 'formula': cell_formula(row['name'])})
+        for ci, d in enumerate(dates, 2):
+            v = row['shifts'].get(d, '')
+            if v:
+                ops.append({'opType': 'formula', 'rowFrom': ri, 'rowTo': ri,
+                            'colFrom': ci, 'colTo': ci, 'formula': cell_formula(v)})
+    if ops:
+        write_ops(client, meta['sheetId'], ops)
+    msg = (f'排班表已保存：{len(clean_rows)} 名员工，{len(dates)} 个日期'
+           f'（{dates[0]} ~ {dates[-1]}），已写入在线文档「排班表」工作表')
+    log_line(msg)
+    return {'ok': True, 'message': msg, 'rows': len(clean_rows), 'dates': dates}
+
+
+def op_sync_staff_from_schedule(client, cfg):
+    """按排班表当天班次同步【分员工】名单：
+    - 今天为 早班/白班/晚班 的人员 → 保留/添加到分员工名单
+    - 今天为「休息」、班次为空、或排班表中没有该人员 → 默认剔除
+    """
+    sheets = get_sheets(client)
+    if not meta_by_name(sheets, '排班表') and not meta_by_name(sheets, '出勤'):
+        msg = '排班表同步分员工名单：当前文档没有「排班表」或「出勤」工作表，未改动名单'
+        log_line(msg)
+        return {'ok': True, 'changed': False, 'added': [], 'removed': [],
+                'staff': cfg.get('staff') or {'FY': [], 'HF': [], 'SH': []}, 'message': msg}
+    data = op_get_schedule_data(client, cfg)
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    staff = cfg.get('staff') or {'FY': [], 'HF': [], 'SH': []}
+    old_staff = {g: [str(x).strip() for x in (staff.get(g) or []) if str(x).strip()] for g in ('FY', 'HF', 'SH')}
+    city_key = CITY_STAFF_KEYS  # 合肥->HF, 阜阳->FY, 上海->SH
+    active_order = {'FY': [], 'HF': [], 'SH': []}
+    for row in data.get('rows', []):
+        city = row.get('city')
+        name = str(row.get('name') or '').strip()
+        g = city_key.get(city)
+        if not g or not name:
+            continue
+        shift_today = str((row.get('shifts') or {}).get(today_str, '') or '').strip()
+        if shift_today in ('早班', '白班', '晚班'):
+            if name not in active_order[g]:
+                active_order[g].append(name)
+    new_staff = {}
+    added = []
+    removed = []
+    for g in ('FY', 'HF', 'SH'):
+        city = STAFF_KEY_CITY.get(g, g)
+        active_set = set(active_order[g])
+        kept = [n for n in old_staff[g] if n in active_set]
+        # 被剔除的：原名单中不在今天上班人员里的（含休息、班次为空、不在排班表）
+        for n in old_staff[g]:
+            if n not in active_set:
+                removed.append(f'{city}-{n}')
+        # 新增的：今天上班但原名单里没有的
+        for n in active_order[g]:
+            if n not in kept:
+                kept.append(n)
+                added.append(f'{city}-{n}')
+        new_staff[g] = kept
+    changed = new_staff != old_staff
+    if changed:
+        cfg['staff'] = new_staff
+    parts = []
+    if added:
+        parts.append('添加：' + '、'.join(added))
+    if removed:
+        parts.append('剔除（今日休息/班次为空/不在排班表）：' + '、'.join(removed))
+    detail = '；'.join(parts) if parts else '名单无变化'
+    msg = f'排班表同步分员工名单（{today_str}）：{detail}'
+    log_line(msg)
+    return {'ok': True, 'changed': changed, 'added': added, 'removed': removed,
+            'staff': new_staff, 'message': msg}
+
+
+def schedule_staff_sync_loop():
+    """后台线程：每半小时按排班表同步一次分员工名单并保存配置。"""
+    time.sleep(3)
+    while True:
+        try:
+            cfg = load_config()
+            if str(cfg.get('wps_sid') or '').strip():
+                client = KdocsClient(cfg['wps_sid'], cfg['file_id'])
+                with _op_lock:
+                    res = op_sync_staff_from_schedule(client, cfg)
+                    if res.get('changed'):
+                        with _cfg_lock:
+                            save_config(cfg)
+        except Exception as e:
+            log_line(f'排班表自动同步分员工失败: {e}')
+        try:
+            minutes = float(load_config().get('staff_sync_minutes', 30) or 30)
+        except Exception:
+            minutes = 30
+        time.sleep(max(1.0, minutes * 60))
+
+
+def op_get_schedule(client, cfg):
+    """读取当前在线文档的排班表（优先「排班表」，其次「出勤」工作表）。"""
+    sheets = get_sheets(client)
+    meta = None
+    target_name = None
+    for cand in ('排班表', '出勤'):
+        m = meta_by_name(sheets, cand)
+        if m:
+            meta = m
+            target_name = cand
+            break
+    if not meta:
+        raise ValueError('当前在线文档中没有「排班表」或「出勤」工作表')
+    header = read_header(client, meta)
+    max_col = max(header.keys()) if header else 0
+    meta_col_to = int(meta.get('colTo', 0) or 0)
+    if meta_col_to:
+        max_col = max(max_col, min(meta_col_to, max_col + 5, 80))
+    cells = read_block_until_empty(client, meta['sheetId'], 0, max_col, step=500)
+    rows = {}
+    for c, v in header.items():
+        if c <= max_col:
+            rows.setdefault(0, {})[c] = str(v)
+    for r, row in to_grid_rows(cells).items():
+        if r >= 1:
+            rows[r] = {c: v for c, v in row.items() if c <= max_col}
+    max_r = max(rows) if rows else 0
+    grid = []
+    for r in range(0, max_r + 1):
+        row = rows.get(r, {})
+        grid.append([str(row.get(c, '')) for c in range(max_col + 1)])
+    return {'ok': True, 'sheet_name': target_name, 'rows': grid}
+
+
+def op_response_speed(client, cfg, limit_hours=None):
+    """响应速度：在 HF/FY/SH 各自增加/更新「响应速度」列。
+    一呼时间 - 下单时间 < 设定小时数 = 及时，否则或一呼无时间 = 慢呼。"""
+    if limit_hours is None:
+        limit_hours = cfg.get('response_limit_hours', 1.5)
+    try:
+        limit_hours = float(limit_hours)
+    except (TypeError, ValueError):
+        limit_hours = 1.5
+    if limit_hours <= 0:
+        raise ValueError('慢呼判定时间必须大于 0')
+    limit_hours = round(limit_hours * 2) / 2  # 以半小时为步长
+    if limit_hours < 0.5:
+        limit_hours = 0.5
+    limit_delta = timedelta(minutes=round(limit_hours * 60))
+    sheets = get_sheets(client)
+    sub_names = cfg.get('sub_sheets') or ['FY', 'HF', 'SH']
+    # 展示顺序按 HF/FY/SH 处理（不影响结果）
+    ordered = [n for n in ('HF', 'FY', 'SH') if n in sub_names] + [n for n in sub_names if n not in ('HF', 'FY', 'SH')]
+    stats = {}
+    total_timely = 0
+    total_slow = 0
+    total_nocall = 0
+    for name in ordered:
+        meta = meta_by_name(sheets, name)
+        if not meta or meta.get('isEmpty'):
+            stats[name] = {'timely': 0, 'slow': 0, 'no_call': 0, 'total': 0}
+            continue
+        hdr = read_header(client, meta)
+        time_c = call_c = order_c = resp_c = None
+        max_col = 0
+        for c in sorted(hdr):
+            h = norm_text(hdr[c])
+            if not h:
+                continue
+            max_col = max(max_col, c)
+            if h == '下单时间' and time_c is None:
+                time_c = c
+            if h == '一呼' and call_c is None:
+                call_c = c
+            if h == '订单编号' and order_c is None:
+                order_c = c
+            if h == '响应速度' and resp_c is None:
+                resp_c = c
+        if time_c is None and call_c is None:
+            stats[name] = {'error': '缺少「下单时间 / 一呼」列', 'timely': 0, 'slow': 0, 'no_call': 0, 'total': 0}
+            continue
+        if resp_c is None:
+            resp_c = max_col + 1
+            write_ops(client, meta['sheetId'], [{
+                'opType': 'formula', 'rowFrom': 0, 'rowTo': 0,
+                'colFrom': resp_c, 'colTo': resp_c, 'formula': "'响应速度",
+            }])
+        time_map = read_raw_col_until_empty(client, meta['sheetId'], time_c) if time_c is not None else {}
+        call_map = read_raw_col_until_empty(client, meta['sheetId'], call_c) if call_c is not None else {}
+        order_map = read_col_map_until_empty(client, meta['sheetId'], order_c) if order_c is not None else {}
+        row_set = set(order_map.keys()) | set(time_map.keys()) | set(call_map.keys())
+        if not row_set:
+            stats[name] = {'timely': 0, 'slow': 0, 'no_call': 0, 'total': 0, 'col': col_letter(resp_c)}
+            continue
+        ops = []
+        timely = slow = nocall = 0
+        for r in sorted(row_set):
+            t_order = raw_cell_to_datetime(time_map[r]) if r in time_map else None
+            t_call = raw_cell_to_datetime(call_map[r]) if r in call_map else None
+            if t_call is None:
+                label = '慢呼'
+                slow += 1
+                nocall += 1
+            elif t_order is None:
+                label = '慢呼'
+                slow += 1
+            else:
+                if (t_call - t_order) < limit_delta:
+                    label = '及时'
+                    timely += 1
+                else:
+                    label = '慢呼'
+                    slow += 1
+            ops.append({'opType': 'formula', 'rowFrom': r, 'rowTo': r,
+                        'colFrom': resp_c, 'colTo': resp_c, 'formula': cell_formula(label)})
+        if ops:
+            write_ops(client, meta['sheetId'], ops)
+        stats[name] = {'timely': timely, 'slow': slow, 'no_call': nocall, 'total': len(row_set),
+                       'col': col_letter(resp_c), 'col_index': resp_c}
+        total_timely += timely
+        total_slow += slow
+        total_nocall += nocall
+    detail = '；'.join(
+        f'{n} 及时 {st.get("timely", 0)} / 慢呼 {st.get("slow", 0)}'
+        + (f'（{st["error"]}）' if st.get('error') else '')
+        for n, st in stats.items()
+    )
+    msg = (f'响应速度计算完成：共及时 {total_timely} 行、慢呼 {total_slow} 行'
+           f'（其中一呼无时间按慢呼 {total_nocall} 行）；规则：一呼时间 - 下单时间 < {limit_hours:g} 小时为「及时」，'
+           f'达到或超过 {limit_hours:g} 小时、或一呼为空为「慢呼」；结果已写入 HF/FY/SH 的「响应速度」列')
+    if detail:
+        msg += f'（{detail}）'
+    log_line(msg)
+    return {'ok': True, 'timely': total_timely, 'slow': total_slow, 'no_call': total_nocall,
             'details': stats, 'message': msg}
 
 
@@ -2210,6 +3019,7 @@ def op_status(client, cfg):
         'config': {
             'ratio': cfg.get('ratio'),
             'number_mode': cfg.get('number_mode', 'block'),
+            'allocation_mode': cfg.get('allocation_mode', 'price'),
             'rules': cfg.get('rules'),
             'sub_sheets': cfg.get('sub_sheets', ['FY', 'HF', 'SH']),
             'main_sheet': main_name,
@@ -2217,6 +3027,7 @@ def op_status(client, cfg):
             'notify_configured': bool(cfg.get('dingtalk_webhook')),
             'staff': cfg.get('staff') or {'FY': [], 'HF': [], 'SH': []},
             'name_header': cfg.get('name_header', '姓名'),
+            'response_limit_hours': cfg.get('response_limit_hours', 1.5),
         },
         'name_col': name_col,
         'name_col_letter': col_letter(name_col) if name_col is not None else None,
@@ -2309,12 +3120,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
-        if path in ('/', '/index.html'):
+        if path in ('/', '/index.html', '/schedule', '/schedule.html'):
+            fname = 'schedule.html' if path in ('/schedule', '/schedule.html') else 'index.html'
             try:
-                with open(os.path.join(BASE_DIR, 'index.html'), 'rb') as f:
+                with open(os.path.join(BASE_DIR, fname), 'rb') as f:
                     self._send(200, f.read(), 'text/html; charset=utf-8')
             except FileNotFoundError:
-                self._send(404, 'index.html not found', 'text/plain; charset=utf-8')
+                self._send(404, fname + ' not found', 'text/plain; charset=utf-8')
             return
         if path == '/api/status':
             try:
@@ -2325,6 +3137,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(res)
             except Exception as e:
                 log_line(f'status 失败: {e}')
+                self._json({'ok': False, 'error': str(e)}, 500)
+            return
+        if path == '/api/schedule':
+            try:
+                cfg = load_config()
+                client = self._make_client(cfg)
+                res = op_get_schedule(client, cfg)
+                self._json(res)
+            except Exception as e:
+                self._json({'ok': False, 'error': str(e)}, 500)
+            return
+        if path == '/api/schedule/data':
+            try:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                force_excel = (qs.get('source', [''])[0] == 'excel')
+                cfg = load_config()
+                client = self._make_client(cfg)
+                with _op_lock:
+                    res = op_get_schedule_data(client, cfg, force_excel=force_excel)
+                self._json(res)
+            except Exception as e:
+                log_line(f'schedule/data 失败: {e}')
                 self._json({'ok': False, 'error': str(e)}, 500)
             return
         if path == '/api/health':
@@ -2359,8 +3193,14 @@ class Handler(BaseHTTPRequestHandler):
                     addr_idx = None
                 # 强制去重：每次导入都必须与在线总表按「订单编号」去重，不允许跳过
                 dedupe = True
+                alloc_mode = data.get('allocation_mode')
                 with _op_lock:
+                    if alloc_mode in ('order', 'time', 'price'):
+                        cfg['allocation_mode'] = alloc_mode
                     res = op_append_upload(client, cfg, token, addr_idx, dedupe)
+                    if alloc_mode in ('order', 'time', 'price'):
+                        with _cfg_lock:
+                            save_config(cfg)
                 self._json(res)
                 return
 
@@ -2384,6 +3224,9 @@ class Handler(BaseHTTPRequestHandler):
                 staff_norm = normalize_staff(staff)
                 ratio = data.get('ratio') or cfg.get('ratio')
                 mode = data.get('mode') or cfg.get('number_mode') or 'block'
+                alloc_mode_split = data.get('allocation_mode')
+                if alloc_mode_split in ('order', 'time', 'price'):
+                    cfg['allocation_mode'] = alloc_mode_split
                 with _op_lock:
                     number_message = None
                     if not dry_run:
@@ -2467,6 +3310,48 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({'ok': True, 'message': msg})
                 return
 
+            if path == '/api/response_speed':
+                lh = data.get('limit_hours') if 'limit_hours' in data else data.get('response_limit_hours')
+                with _op_lock:
+                    res = op_response_speed(client, cfg, lh)
+                    used_lh = cfg.get('response_limit_hours', 1.5)
+                    try:
+                        used_lh = float(lh) if lh is not None else float(cfg.get('response_limit_hours', 1.5))
+                    except (TypeError, ValueError):
+                        used_lh = 1.5
+                    used_lh = max(0.5, round(used_lh * 2) / 2)
+                    cfg['response_limit_hours'] = used_lh
+                    with _cfg_lock:
+                        save_config(cfg)
+                res['limit_hours'] = used_lh
+                self._json(res)
+                return
+
+            if path == '/api/sync_staff_from_schedule':
+                with _op_lock:
+                    res = op_sync_staff_from_schedule(client, cfg)
+                    if res.get('changed'):
+                        with _cfg_lock:
+                            save_config(cfg)
+                self._json(res)
+                return
+
+            if path == '/api/schedule/save':
+                cfg_changed = False
+                with _op_lock:
+                    res = op_save_schedule(client, cfg, data)
+                    if 'rest_no_dispatch' in data:
+                        cfg['rest_no_dispatch'] = bool(data.get('rest_no_dispatch'))
+                        cfg_changed = True
+                    if 'shift_rests' in data:
+                        cfg['shift_rests'] = normalize_shift_rests_input(data.get('shift_rests'))
+                        cfg_changed = True
+                    if cfg_changed:
+                        with _cfg_lock:
+                            save_config(cfg)
+                self._json(res)
+                return
+
             if path == '/api/normalize_dates':
                 with _op_lock:
                     res = op_normalize_dates(client, cfg)
@@ -2508,6 +3393,14 @@ class Handler(BaseHTTPRequestHandler):
                             cur['rules'][g] = [str(x).strip() for x in vals if str(x).strip()]
                     if data.get('unaddressed_mode') in ('number', 'ratio', 'skip'):
                         cur['unaddressed_mode'] = data['unaddressed_mode']
+                    if data.get('allocation_mode') in ('order', 'time', 'price'):
+                        cur['allocation_mode'] = data['allocation_mode']
+                    if 'response_limit_hours' in data:
+                        v = float(data['response_limit_hours'])
+                        if v <= 0:
+                            raise ValueError('慢呼判定时间必须大于 0')
+                        v = max(0.5, round(v * 2) / 2)
+                        cur['response_limit_hours'] = v
                     if 'staff' in data:
                         cur['staff'] = normalize_staff(data['staff'])
                     save_config(cur)
@@ -2540,6 +3433,8 @@ def main():
     print(f' 内网访问: http://192.168.110.84:{port}')
     print(' 按 Ctrl+C 停止')
     print('=' * 56)
+    t = threading.Thread(target=schedule_staff_sync_loop, name='schedule-staff-sync', daemon=True)
+    t.start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -93,7 +93,7 @@ kdocs-fenban/
 | 函数 | 职责 |
 |---|---|
 | `load_config()` / `save_config()` | 读取/原子保存 `config.json`；兼容旧配置，自动维护 `documents` 文档列表与 `active_file_id` |
-| 配置字段 | `wps_sid`、`file_id`、`active_file_id`、`default_file_id`、`documents[]`、`main_sheet`、`sub_sheets`、`ratio{FY,HF,SH}`、`rules{FY,HF,SH}`、`staff{FY,HF,SH}`、`unaddressed_mode`、`number_pad`、`dingtalk_webhook`、`dingtalk_secret`、`notify_text`、`port` |
+| 配置字段 | `wps_sid`、`file_id`、`active_file_id`、`default_file_id`、`documents[]`、`main_sheet`、`sub_sheets`、`ratio{FY,HF,SH}`、`rules{FY,HF,SH}`、`staff{FY,HF,SH}`、`allocation_mode`、`unaddressed_mode`、`number_pad`、`dingtalk_webhook`、`dingtalk_secret`、`notify_text`、`port` |
 | 保护规则 | 默认文档 `clrDaYZDI8ck` 不可删除；当前激活文档可删除但会自动切回默认文档 |
 
 ### 4.2 金山文档客户端层
@@ -126,7 +126,7 @@ kdocs-fenban/
 |---|---|---|
 | 上传预览 | `op_preview_upload` + `parse_upload_file` + `filter_upload_rows` | 解析 Excel（对错误 `dimension` 调用 `reset_dimensions()` 修复）；统计筛选后保留行数；返回表头与 token |
 | 上传追加 | `op_append_upload` | ①筛选（订单状态=待使用 且 售后标识不含退款）→ ②按单价/金额从高到低排序 → ③按订单编号去重（与总表+文件内部）→ ④按表头映射写入总表末尾（未知列自动新增） |
-| 按比例填编号 | `op_fill_numbers` + `assign_groups_by_price` + `sort_rows_by_unit_price` | 只给编号为空的新行续号；按金额高→低分成三段：**HF→FY→SH**；已有编号不动；编号续接各组最大值 |
+| 按比例填编号 | `op_fill_numbers` + `assign_groups_by_price` + `sort_rows_by_unit_price` | 只给编号为空的新行续号；按分配模式（`order` 按序号 / `time` 按下单时间最近→最远 / `price` 按金额高→低）排序后分成三段：**HF→FY→SH**；已有编号不动；编号续接各组最大值 |
 | 执行分表 | `op_split` + `read_sub_sheet_state` | 按地址匹配优先，其次编号前缀，再退回比例；**只追加新名单，已有名单不覆盖**；全局去重；回填城市地址；员工轮流平均分配；姓名写入总表 B 列并随行写入子表 |
 | 同步标签 | `op_sync_tags` | 从 FY/HF/SH 按订单编号匹配总表，同步 9 个标签字段 + 手机号码；两个「备注」按出现顺序对应；`是否坐席预约` ↔ 总表 `是否人工预约` 别名兼容；手机号码直接覆盖总表 |
 | 日期格式标准化 | `op_normalize_dates` + `normalize_datetime_text` | 将 总表+HF+FY+SH 的 下单时间/一呼/二呼 转为**真正日期时间值**（WPS 日期类型），显示格式 `yyyy/mm/dd hh:mm:ss`（如 `2026/12/19 15:25:14`）；先设格式再写值；兼容文本旧格式；非日期内容不动 |
@@ -160,7 +160,7 @@ kdocs-fenban/
 | POST | `/api/preview_upload` | multipart 上传 Excel 预览（返回 token、表头、筛选统计） |
 | POST | `/api/append` | `{token, addr_src_idx, dedupe}` 追加到总表 |
 | POST | `/api/number` | 仅按比例填编号（兼容保留；页面主流程已合并进 `/api/split`） |
-| POST | `/api/split` | `{rules, ratio, staff, dry_run, unaddressed_mode}` 自动编号 + 分表 + 分员工（预演不写表） |
+| POST | `/api/split` | `{rules, ratio, staff, dry_run, unaddressed_mode, allocation_mode}` 自动编号 + 分表 + 分员工（预演不写表） |
 | POST | `/api/config` | 保存比例、分配方式、规则、员工名单（**无需上传或执行分表**） |
 | POST | `/api/sync_tags` | 同步标签到总表 |
 | POST | `/api/normalize_dates` | 日期格式标准化 |
@@ -281,6 +281,7 @@ ssh kb-84 "powershell -NoProfile -Command \"Get-Content C:\kdocs-fenban\logs\ser
 | `ratio` | 分配比例 `{FY,HF,SH}` |
 | `staff` | 各组员工姓名列表 |
 | `rules` | 地址关键词 `{FY:[],HF:[],SH:[]}` |
+| `allocation_mode` | 分配模式：`order` 按序号 / `time` 按下单时间最近→最远 / `price` 按金额高→低（默认 `price`） |
 | `unaddressed_mode` | 无地址行处理：`number`/`ratio`/`skip` |
 | `number_pad` | 编号最小位数（默认 4） |
 | `dingtalk_webhook` / `dingtalk_secret` / `notify_text` | 钉钉机器人配置 |
