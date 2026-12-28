@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>排班表 · 实时单分表助手</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%0A%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232b63dc%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b1f4d%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%0A%3Crect%20width%3D%2248%22%20height%3D%2248%22%20rx%3D%2211%22%20fill%3D%22url%28%23g%29%22%2F%3E%0A%3Crect%20x%3D%228%22%20y%3D%2211%22%20width%3D%2232%22%20height%3D%2228%22%20rx%3D%226%22%20fill%3D%22%23ffffff%22%2F%3E%0A%3Cpath%20d%3D%22M8%2019.5h32%22%20stroke%3D%22%23c7d7fb%22%20stroke-width%3D%222%22%2F%3E%0A%3Cpath%20d%3D%22M16%207.5v7.5M32%207.5v7.5%22%20stroke%3D%22%23163b8f%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%0A%3Crect%20x%3D%2213%22%20y%3D%2223%22%20width%3D%226%22%20height%3D%225%22%20rx%3D%221.8%22%20fill%3D%22%2338bdf8%22%2F%3E%0A%3Crect%20x%3D%2221%22%20y%3D%2223%22%20width%3D%226%22%20height%3D%225%22%20rx%3D%221.8%22%20fill%3D%22%2334d399%22%2F%3E%0A%3Crect%20x%3D%2229%22%20y%3D%2223%22%20width%3D%226%22%20height%3D%225%22%20rx%3D%221.8%22%20fill%3D%22%23c084fc%22%2F%3E%0A%3Crect%20x%3D%2213%22%20y%3D%2230.5%22%20width%3D%226%22%20height%3D%224%22%20rx%3D%221.5%22%20fill%3D%22%2394a3b8%22%2F%3E%0A%3Crect%20x%3D%2221%22%20y%3D%2230.5%22%20width%3D%226%22%20height%3D%224%22%20rx%3D%221.5%22%20fill%3D%22%2394a3b8%22%2F%3E%0A%3C%2Fsvg%3E">
 <style>
   :root {
     --bg: #f3f6fb; --card: #fff; --ink: #101828; --muted: #667085; --line: #e6ecf5;
@@ -31,10 +32,13 @@
   }
   .brand { display: flex; align-items: center; gap: 13px; }
   .logo {
-    width: 44px; height: 44px; border-radius: 13px; background: rgba(255,255,255,.16);
-    border: 1px solid rgba(255,255,255,.28); display: flex; align-items: center; justify-content: center;
-    font-size: 20px; font-weight: 800; color: #fff;
+    width: 48px; height: 48px; border-radius: 14px; flex: none;
+    background: linear-gradient(145deg, rgba(255,255,255,.26), rgba(255,255,255,.10));
+    border: 1px solid rgba(255,255,255,.32);
+    box-shadow: 0 8px 18px rgba(6,18,48,.26), inset 0 1px 0 rgba(255,255,255,.30);
+    display: flex; align-items: center; justify-content: center;
   }
+  .logo svg { width: 34px; height: 34px; display: block; filter: drop-shadow(0 2px 4px rgba(6,18,48,.22)); }
   .brand h1 { margin: 0; font-size: 21px; font-weight: 750; letter-spacing: .3px; }
   .brand p { margin: 3px 0 0; font-size: 12.5px; color: rgba(255,255,255,.74); }
   .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -212,7 +216,19 @@
 <div class="wrap">
   <header class="hero">
     <div class="brand">
-      <div class="logo">排</div>
+      <div class="logo" aria-label="排班表 Logo" title="排班表">
+        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="7" y="10.5" width="34" height="29.5" rx="7" fill="#ffffff"/>
+          <path d="M7 19h34" stroke="#c7d7fb" stroke-width="2"/>
+          <path d="M16 6.5v8M32 6.5v8" stroke="#2b63dc" stroke-width="3.2" stroke-linecap="round"/>
+          <rect x="12.5" y="23" width="6.2" height="5.2" rx="1.8" fill="#38bdf8"/>
+          <rect x="20.9" y="23" width="6.2" height="5.2" rx="1.8" fill="#34d399"/>
+          <rect x="29.3" y="23" width="6.2" height="5.2" rx="1.8" fill="#c084fc"/>
+          <rect x="12.5" y="31" width="6.2" height="4.2" rx="1.5" fill="#94a3b8"/>
+          <rect x="20.9" y="31" width="6.2" height="4.2" rx="1.5" fill="#94a3b8"/>
+          <rect x="29.3" y="31" width="6.2" height="4.2" rx="1.5" fill="#dbe4f0"/>
+        </svg>
+      </div>
       <div>
         <h1>排班表 · 网页版</h1>
         <p id="docName">加载中…</p>
